@@ -75,10 +75,15 @@ jicon/
 ├── scripts/
 │   └── build-icons.js       # 构建脚本：本地提取图标 → icons.json → 注入模板生成 code.js
 ├── icon.png                 # 插件图标 128×128 PNG（发布到 Community 时在发布对话框上传）
+├── .github/
+│   └── FUNDING.yml          # 仓库顶部 Sponsor 按钮的跳转配置（爱发电等赞助渠道）
 ├── docs/
 │   ├── preview.png          # README 展示图（1800×1350）
-│   └── social-preview.png   # GitHub 社交分享预览图（1280×640，在仓库 Settings → Social preview 上传）
+│   ├── social-preview.png   # GitHub 社交分享预览图（1280×640，在仓库 Settings → Social preview 上传）
+│   ├── sponsor-wechat.jpg   # 微信支付赞赏码（640×869）
+│   └── sponsor-alipay.jpg   # 支付宝赞赏码（640×959）
 ├── package.json
+├── SPONSOR.md               # 支持作者说明页（仓库顶部 Sponsor 按钮指向这里）
 ├── LICENSE                  # MIT（仅覆盖本仓库代码）
 ├── NOTICE                   # 第三方图标来源与许可声明
 └── .gitignore               # 忽略 code.js / icons.json / .cache 等本地产物
@@ -141,6 +146,23 @@ jicon/
 | [lusaxweb/iconsax](https://github.com/lusaxweb/iconsax) | 六种风格各约 1000 个图标 | 图标素材适用 Iconsax 自有许可；本仓库通过 `iconsax-react` 在本地提取 Linear + Bold 用于个人自用 |
 
 本插件采用的组合式方案：本地打包 + SVG 插入（零运行时网络）、名称 / 标签 / 分类搜索、`pluginData` 来源标记、分批渲染防卡顿，并补上了原项目没有的插件内自定义图标管理、Hex 取色器和可拖拽面板。
+
+---
+
+## 支持作者 ☕
+
+JICON 是业余时间做出来并开源的，代码保持 MIT，所有功能都不设付费墙。如果它帮你省下了找图标、切图、改色、导 SVG 的时间，欢迎请我喝杯咖啡（金额随意，心意到了就行）：
+
+<table>
+  <tr>
+    <td align="center"><b>微信支付</b><br /><img src="docs/sponsor-wechat.jpg" width="220" alt="微信支付赞赏码" /></td>
+    <td align="center"><b>支付宝</b><br /><img src="docs/sponsor-alipay.jpg" width="220" alt="支付宝赞赏码" /></td>
+  </tr>
+</table>
+
+不花钱也一样支持：点个 ⭐ **Star**、提 Issue 告诉我哪里不好用、把 JICON 分享给需要的朋友，都是很大的帮助 🙏 更多说明见 [SPONSOR.md](SPONSOR.md)。
+
+> 赞助完全自愿，不影响你使用本仓库的任何代码（MIT），也不改变仓库「只含框架、不含图标数据」的许可说明。
 
 ---
 

@@ -1,0 +1,19 @@
+# JICON 的赞助入口配置
+# GitHub 会读取默认分支下的 .github/FUNDING.yml，并在仓库页面顶部显示「Sponsor」按钮。
+# 文档：https://docs.github.com/zh/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/displaying-a-sponsor-button-in-your-repository
+#
+# 当前收款方式为微信支付 / 支付宝赞赏码（国内最方便）。GitHub Sponsors 目前不支持中国大陆地区作为
+# 收款地区（中国香港、中国澳门在支持列表内），因此 Sponsor 按钮指向本仓库的 SPONSOR.md 赞助说明页，
+# 页面里放了两种赞赏码。custom 最多可填 4 个链接，以后注册了爱发电或其他平台，直接追加在下面即可。
+
+custom:
+  - https://github.com/jayshenjin/jicon/blob/main/SPONSOR.md
+  # - https://afdian.com/a/你的ID        # 注册爱发电后取消注释并替换成真实链接
+
+# 以后若开通 GitHub Sponsors（需要支持地区的收款账户），取消注释并填写 GitHub 用户名：
+# github: jayshenjin
+
+# 其他可选平台（启用时取消注释并改成你的 ID）：
+# ko_fi: your-id
+# buy_me_a_coffee: your-id
+# patreon: your-id
