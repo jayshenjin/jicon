@@ -25,7 +25,7 @@ const FAV_KEY = 'myicons.favorites.v1';
 const RECENT_KEY = 'myicons.recent.v1';
 const UI_SIZE_KEY = 'myicons.uiSize.v1';
 
-const DEFAULT_SETTINGS = { size: 24, color: '#000000' };
+const DEFAULT_SETTINGS = { size: 24, color: '#000000', strokeWidth: null };
 const DEFAULT_UI_SIZE = { width: 380, height: 600 };
 
 const state = {
@@ -111,6 +111,21 @@ function recolorSvgPart(s, color) {
   return out;
 }
 
+// 统一设置描边粗细：仅在用户填了数值时覆盖 stroke-width，否则保持图标原样
+function applyStrokeWidth(attrs, body, w) {
+  if (w == null || w === '') return { attrs: attrs, body: body };
+  const n = Number(w);
+  if (!isFinite(n) || n <= 0) return { attrs: attrs, body: body };
+  const v = String(n);
+  let a = attrs.replace(/\bstroke-width\s*=\s*(["'])[^"']*\1/gi, 'stroke-width="' + v + '"');
+  const b = body.replace(/\bstroke-width\s*=\s*(["'])[^"']*\1/gi, 'stroke-width="' + v + '"')
+                .replace(/\b(stroke-width)\s*:\s*[^;]+/gi, '$1:' + v);
+  if (!/\bstroke-width\s*[=:]/.test(a) && !/\bstroke-width\s*[=:]/.test(b) && /\bstroke\s*[=:]/.test(a + ' ' + b)) {
+    a += ' stroke-width="' + v + '"';
+  }
+  return { attrs: a, body: b };
+}
+
 function buildSvg(icon, settings) {
   const size = Math.max(1, Number(settings.size) || 24);
 
@@ -120,7 +135,9 @@ function buildSvg(icon, settings) {
     if (!/viewBox/i.test(attrs)) attrs += ' viewBox="0 0 24 24"';
     const color = settings.color || '#000000';
     attrs = recolorSvgPart(attrs, color);
-    const body = recolorSvgPart(icon.body || '', color);
+    let body = recolorSvgPart(icon.body || '', color);
+    const sw = applyStrokeWidth(attrs, body, settings.strokeWidth);
+    attrs = sw.attrs; body = sw.body;
     if (!/\bcolor\s*=/.test(attrs)) attrs += ' color="' + color + '"';
     if (!/\b(fill|stroke)\s*=/.test(attrs)) attrs += ' fill="' + color + '"';
     return '<svg ' + attrs + ' width="' + size + '" height="' + size + '">' + body + '</svg>';

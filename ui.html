@@ -261,6 +261,7 @@
 
 <div class="footer">
   <label>尺寸 <input id="size" type="number" min="8" max="512" step="1" value="24" /></label>
+  <label>粗细 <input id="strokeWidth" type="number" min="0.1" max="20" step="0.1" placeholder="默认" title="描边粗细；留空则保持图标原样（仅对描边式 SVG 有效）" style="width:52px" /></label>
   <label>颜色 <button type="button" id="colorBtn" class="color-swatch" title="选择颜色" aria-label="选择颜色"><span id="colorDot"></span></button></label>
   <span class="spacer"></span>
   <button class="btn" id="manageBtn">管理</button>
@@ -333,7 +334,7 @@
 
   var state = {
     seed: [], custom: [], customLabel: '', favorites: [], recent: [],
-    settings: { size: 24, color: '#000000' },
+    settings: { size: 24, color: '#000000', strokeWidth: null },
     category: '全部', tab: 'all', style: 'all', query: ''
   };
 
@@ -398,6 +399,22 @@
     return out;
   }
 
+  // 统一设置描边粗细：仅在用户填了数值时覆盖 stroke-width，否则保持图标原样
+  function applyStrokeWidth(attrs, body, w) {
+    if (w == null || w === '') return { attrs: attrs, body: body };
+    var n = Number(w);
+    if (!isFinite(n) || n <= 0) return { attrs: attrs, body: body };
+    var v = String(n);
+    var a = attrs.replace(/\bstroke-width\s*=\s*(["'])[^"']*\1/gi, 'stroke-width="' + v + '"');
+    var b = body.replace(/\bstroke-width\s*=\s*(["'])[^"']*\1/gi, 'stroke-width="' + v + '"')
+                .replace(/\b(stroke-width)\s*:\s*[^;]+/gi, '$1:' + v);
+    // 若原本没有描边宽度定义但有 stroke，则在根补一个，让子元素继承
+    if (!/\bstroke-width\s*[=:]/.test(a) && !/\bstroke-width\s*[=:]/.test(b) && /\bstroke\s*[=:]/.test(a + ' ' + b)) {
+      a += ' stroke-width="' + v + '"';
+    }
+    return { attrs: a, body: b };
+  }
+
   // 预览用 SVG（UI 内以 currentColor 继承文字颜色）
   function previewSvg(icon, size) {
     size = size || 22;
@@ -405,6 +422,8 @@
       var c = state.settings.color || '#000000';
       var attrs = recolorSvgPart(icon.attrs, c);
       var body = recolorSvgPart(icon.body || '', c);
+      var sw = applyStrokeWidth(attrs, body, state.settings.strokeWidth);
+      attrs = sw.attrs; body = sw.body;
       if (!/\bcolor\s*=/.test(attrs)) attrs += ' color="' + c + '"';
       if (!/\b(fill|stroke)\s*=/.test(attrs)) attrs += ' fill="' + c + '"';
       return '<svg ' + attrs + ' width="' + size + '" height="' + size + '">' + body + '</svg>';
@@ -796,7 +815,8 @@
       type: 'save-settings',
       settings: {
         size: Number($('size').value) || 24,
-        color: state.settings.color || '#000000'
+        color: state.settings.color || '#000000',
+        strokeWidth: $('strokeWidth').value === '' ? null : Number($('strokeWidth').value)
       }
     });
   }
@@ -846,12 +866,13 @@
     $('colorBtn').setAttribute('aria-label', '颜色 ' + c);
   }
 
-  // 只刷新当前已渲染卡片的预览颜色，不重建列表（避免滚动位置被重置）
+  // 只刷新当前已渲染卡片的预览，不重建列表（避免滚动位置被重置）
+  // 内置与自定义图标都要刷新：颜色 / 粗细变化需要同时作用到两类图标
   function refreshVisibleColors() {
     var cards = document.querySelectorAll('#iconGrid .card');
     Array.prototype.forEach.call(cards, function (card) {
       var icon = byId(card.getAttribute('data-id'));
-      if (!icon || icon.kind === 'custom') return;
+      if (!icon) return;
       var old = card.querySelector('svg');
       if (!old) return;
       var tmp = document.createElement('div');
@@ -1031,6 +1052,11 @@
   });
 
   $('size').onchange = pushSettings;
+  $('strokeWidth').addEventListener('input', function () {
+    state.settings.strokeWidth = this.value === '' ? null : Number(this.value);
+    refreshVisibleColors();
+  });
+  $('strokeWidth').onchange = pushSettings;
   syncColorUI();
 
   // ---- 搜索 ----
@@ -1062,6 +1088,7 @@
       state.recent = msg.recent || [];
       state.settings = msg.settings || state.settings;
       $('size').value = state.settings.size || 24;
+      $('strokeWidth').value = state.settings.strokeWidth == null ? '' : state.settings.strokeWidth;
       syncColorUI();
       if (!$('colorPop').classList.contains('show')) syncPickerFromColor();
       // 只有图标 / 收藏 / 最近使用 / 标签名变化时才重建列表；仅设置变化时只刷新预览颜色，避免列表跳回顶部
