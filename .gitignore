@@ -1,0 +1,12 @@
+# 构建产物（含图标数据，不提交）
+/code.js
+/icons.json
+
+# 依赖与下载缓存
+node_modules/
+.cache/
+*.tgz
+
+# 系统文件
+.DS_Store
+Thumbs.db

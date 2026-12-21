@@ -1,0 +1,55 @@
+NOTICE
+======
+
+My Icons for Figma (my-icons-figma-plugin)
+Copyright (c) 2026 jayshenjin
+Licensed under the MIT License (see LICENSE). The MIT License covers the
+plugin framework source code in this repository only.
+
+
+1. Third-party icon assets (NOT included in this repository)
+-------------------------------------------------------------
+
+This repository does NOT contain or distribute any icon artwork. All icon
+data is generated locally on the user's own machine by scripts/build-icons.js
+and is excluded from version control via .gitignore (icons.json, code.js).
+
+The default build extracts icon glyphs from the npm package:
+
+  iconsax-react 0.0.8  (npm: https://www.npmjs.com/package/iconsax-react)
+  - The npm package's wrapper code is MIT licensed:
+    Copyright (c) Erfan Khadivar
+  - The icon artwork itself is NOT covered by that MIT license. Iconsax icons
+    are created and owned by Iconsax / Lusaxweb (https://iconsax.io) and are
+    governed by the Iconsax Free License:
+    https://docs.iconsax.io/license-and-terms/license
+
+Summary of the Iconsax Free License (for reference; always check the current
+official text at the URL above):
+  - Allowed: using and modifying icons in personal or commercial projects;
+    integrating icons as part of code and keeping a source notice; sharing
+    source code that integrates the free icons with attribution.
+  - Required: attribution when icons are used in templates, UI kits,
+    frameworks or plugins; keep the notice; do not claim the icons as your own.
+  - Not allowed: reselling, sublicensing or redistributing the icon artwork
+    (standalone or bundled); uploading the complete icon set to GitHub or a
+    website for public download; creating unauthorized "Iconsax" plugins;
+    selling products whose main value is the icon set.
+
+Because of the above, builds produced by this repository are intended for
+LOCAL, PERSONAL / INTERNAL USE ONLY. Do not commit icons.json or the generated
+code.js to a public repository, and do not redistribute them.
+
+To publish or redistribute a plugin that bundles icons, use an icon set with a
+permissive license (e.g. MIT / Apache-2.0 / ISC, such as Lucide, Tabler Icons,
+Phosphor, Remix Icon, Heroicons or Material Symbols), or obtain written
+permission from Lusaxweb (https://iconsax.io).
+
+
+2. Build-time tools
+-------------------
+
+scripts/build-icons.js uses only Node.js built-ins, plus `npm pack` and `tar`
+to download and unpack the iconsax-react tarball into .cache/ on the local
+machine. No third-party code from that package is bundled into this
+repository or into the generated plugin.
