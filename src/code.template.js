@@ -2,8 +2,8 @@
 /* eslint-disable no-undef */
 /*
  * JICON — MIT License, Copyright (c) 2026 jayshenjin
- * 内置图标来自 Phosphor Icons (https://phosphoricons.com), MIT License,
- * Copyright (c) 2023 Phosphor Icons. 完整许可文本见仓库 NOTICE。
+ * 内置图标来自 Tabler Icons (https://tabler.io/icons), MIT License,
+ * Copyright (c) 2020-2026 Tabler Icons contributors. 完整许可文本见仓库 NOTICE。
  */
 
 // ⚠️ 这是模板文件，不要直接把它当成插件入口。
@@ -11,7 +11,7 @@
 // 在仓库根目录生成真正的 code.js（manifest.json 的 main 指向它）。
 
 // ===================== 内置图标数据 =====================
-// 图标数据由构建脚本在本地生成（来源：Phosphor Icons，MIT License），不随本仓库分发。
+// 图标数据由构建脚本在本地生成（来源：Tabler Icons，MIT License），不随本仓库分发。
 // 数据结构：id / name(显示名) / original / category / tags / style('line'|'bold') /
 //           viewBox（如 "0 0 256 256"）/ body（<svg> 内部内容，颜色为 currentColor）。
 // 也可以在插件面板点「+ 添加图标」（保存在本地，不写文件）。
@@ -144,11 +144,13 @@ function buildSvg(icon, settings) {
   }
 
   const color = settings.color || '#000000';
-  const body = (icon.body || '').replace(/currentColor/g, color);
-
-  // 内置图标为纯填充路径（Phosphor Regular / Bold 两种字重），按数据集自带的 viewBox 输出
   const vb = icon.viewBox || '0 0 24 24';
-  return '<svg viewBox="' + vb + '" fill="none" width="' + size + '" height="' + size + '">' + body + '</svg>';
+  // 内置图标（Tabler outline 描边 / filled 面性）：路径已带 fill/stroke 表现属性，
+  // 与自定义图标走同一套改色 + 线宽逻辑，因此描边图标也能数值调线宽。
+  let body = recolorSvgPart(icon.body || '', color);
+  const sw = applyStrokeWidth('viewBox="' + vb + '"', body, settings.strokeWidth);
+  body = sw.body;
+  return '<svg ' + sw.attrs + ' width="' + size + '" height="' + size + '">' + body + '</svg>';
 }
 
 function findIcon(id) {

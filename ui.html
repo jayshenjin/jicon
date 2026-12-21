@@ -429,9 +429,11 @@
       return '<svg ' + attrs + ' width="' + size + '" height="' + size + '">' + body + '</svg>';
     }
     var c = state.settings.color || '#000000';
-    var body = String(icon.body || '').replace(/currentColor/g, c);
     var vb = icon.viewBox || '0 0 24 24';
-    return '<svg viewBox="' + vb + '" width="' + size + '" height="' + size + '" fill="none">' + body + '</svg>';
+    var body = recolorSvgPart(icon.body || '', c);
+    var sw = applyStrokeWidth('viewBox="' + vb + '"', body, state.settings.strokeWidth);
+    body = sw.body;
+    return '<svg ' + sw.attrs + ' width="' + size + '" height="' + size + '">' + body + '</svg>';
   }
 
   function allIcons() { return state.seed.concat(state.custom); }

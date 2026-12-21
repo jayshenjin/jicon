@@ -6,18 +6,18 @@ Copyright (c) 2026 jayshenjin
 Licensed under the MIT License (see LICENSE).
 
 
-1. Third-party icons: Phosphor Icons (MIT License)
---------------------------------------------------
+1. Third-party icons: Tabler Icons (MIT License)
+------------------------------------------------
 
-The built-in icon set consists of the Regular (linear) and Bold (bold)
-weights of Phosphor Icons:
+The built-in icon set consists of the outline (stroke, adjustable stroke
+width) and filled (solid) styles of Tabler Icons:
 
-  Website:     https://phosphoricons.com
-  Repository:  https://github.com/phosphor-icons/core
-  npm package: @phosphor-icons/core@2.1.1
+  Website:     https://tabler.io/icons
+  Repository:  https://github.com/tabler/tabler-icons
+  npm package: @tabler/icons@3.60.0
 
 License: MIT
-  Copyright (c) 2023 Phosphor Icons
+  Copyright (c) 2020-2026 Tabler Icons contributors
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
@@ -48,7 +48,7 @@ What this repository contains:
     the distribution.
   - Chinese category names, Chinese search keywords and the word-to-Chinese
     search dictionary in scripts/build-icons.js are additions of this project
-    and do not alter the icons themselves. Phosphor Icons does not endorse
+    and do not alter the icons themselves. Tabler Icons does not endorse
     JICON or this project.
 
 
@@ -56,6 +56,6 @@ What this repository contains:
 -------------------
 
 scripts/build-icons.js uses only Node.js built-ins, plus `npm pack` and `tar`
-to download and unpack the @phosphor-icons/core tarball into .cache/ on the
-local machine. No code from that package is bundled into this repository or
-into the generated plugin.
+to download and unpack the @tabler/icons tarball into .cache/ on the local
+machine. No code from that package is bundled into this repository or into the
+generated plugin.

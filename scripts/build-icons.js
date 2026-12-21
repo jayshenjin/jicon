@@ -7,13 +7,13 @@
  * 为什么需要它？
  *   本仓库只开源插件框架（界面 + 主线程逻辑），不包含图标素材，仓库体积很小。
  *   运行本脚本后，会：
- *     1) 读取 icons.json（如果不存在，则用 npm pack 下载 @phosphor-icons/core，提取
- *        Regular（线性）与 Bold（粗体）两种字重的图标，写入 icons.json 作为本地缓存；
- *        icons.json 与 code.js 已被 .gitignore 忽略，不会被提交）；
+ *     1) 读取 icons.json（如果不存在，则用 npm pack 下载 @tabler/icons，提取
+ *        outline（描边，stroke-width 可调）与 filled（面性）两套图标，写入 icons.json
+ *        作为本地缓存；icons.json 与 code.js 已被 .gitignore 忽略，不会被提交）；
  *     2) 把图标数据注入 src/code.template.js 的占位符，在根目录生成 code.js。
  *
- * 图标来源：Phosphor Icons（https://phosphoricons.com），MIT License，
- *   包名 @phosphor-icons/core（锁定 2.1.1 版本）。MIT 许可允许随插件一起分发，
+ * 图标来源：Tabler Icons（https://tabler.io/icons），MIT License，
+ *   包名 @tabler/icons（锁定 3.60.0 版本）。MIT 许可允许随插件一起分发，
  *   因此构建出的插件可以发布到 Figma Community；署名信息见 NOTICE。
  *
  * 用法：
@@ -32,39 +32,33 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const CACHE_DIR = path.join(ROOT, '.cache');
-const PKG_ROOT = path.join(CACHE_DIR, 'phosphor-icons-core');
+const PKG_ROOT = path.join(CACHE_DIR, 'tabler-icons');
 const PKG_DIR = path.join(PKG_ROOT, 'package');
 const ICONS_JSON = path.join(ROOT, 'icons.json');
 const TEMPLATE = path.join(ROOT, 'src', 'code.template.js');
 const OUT_CODE = path.join(ROOT, 'code.js');
 
 // 固定版本，保证不同时间构建出的图标集合一致
-const PHOSPHOR_PKG = '@phosphor-icons/core@2.1.1';
+// Tabler Icons：MIT 许可，outline 为真正的描边图标（stroke-width 可调），filled 为面性图标
+const TABLER_PKG = '@tabler/icons@3.60.0';
 
 const FLAGS = new Set(process.argv.slice(2));
 const FRESH = FLAGS.has('--fresh');
 const OFFLINE = FLAGS.has('--offline');
 
-// Phosphor 官方 figma_category（17 个）英文 → 中文映射
+// Tabler 官方 categories（41 个）英文 → 中文映射
 const CATEGORY_ZH = {
-  'weather & nature': '天气自然',
-  'communication': '通讯消息',
-  'maps & travel': '地图出行',
-  'media': '媒体影音',
-  'time': '时间日期',
-  'games': '游戏娱乐',
-  'design': '设计工具',
-  'brands': '品牌标识',
-  'health & wellness': '健康医疗',
-  'system & devices': '系统设备',
-  'math & finance': '金融数学',
-  'office & editing': '办公编辑',
-  'commerce': '商业购物',
-  'arrows': '箭头方向',
-  'people': '用户人物',
-  'technology & development': '技术开发',
-  'security & warnings': '安全警告',
-  'education': '教育学习'
+  'Animals': '动物', 'Arrows': '箭头方向', 'Badges': '徽章', 'Brand': '品牌标识',
+  'Buildings': '建筑', 'Charts': '图表统计', 'Communication': '通讯消息', 'Computers': '电脑',
+  'Currencies': '货币', 'Database': '数据库', 'Design': '设计工具', 'Development': '开发代码',
+  'Devices': '设备', 'Document': '文档', 'E-commerce': '电商购物', 'Electrical': '电力',
+  'Extensions': '扩展插件', 'Food': '食物餐饮', 'Games': '游戏', 'Gender': '性别',
+  'Gestures': '手势', 'Health': '健康医疗', 'Laundry': '洗衣', 'Letters': '字母',
+  'Logic': '逻辑', 'Map': '地图出行', 'Math': '数学', 'Media': '媒体影音',
+  'Mood': '情绪', 'Nature': '自然', 'Numbers': '数字', 'Photography': '摄影',
+  'Shapes': '形状', 'Sport': '运动体育', 'Symbols': '符号', 'System': '系统',
+  'Text': '文字排版', 'Vehicles': '交通车辆', 'Version control': '版本控制',
+  'Weather': '天气', 'Zodiac': '星座'
 };
 
 // 图标名称里的高频英文词 → 中文搜索词（仅用于中文检索，可自行增删）
@@ -152,27 +146,27 @@ function run(cmd, cmdArgs, opts) {
 }
 
 function packageReady(dir) {
-  return fs.existsSync(path.join(dir, 'dist', 'index.umd.js')) &&
-    fs.existsSync(path.join(dir, 'assets', 'regular')) &&
-    fs.existsSync(path.join(dir, 'assets', 'bold')) &&
+  return fs.existsSync(path.join(dir, 'icons.json')) &&
+    fs.existsSync(path.join(dir, 'icons', 'outline')) &&
+    fs.existsSync(path.join(dir, 'icons', 'filled')) &&
     fs.existsSync(path.join(dir, 'LICENSE'));
 }
 
 function ensurePackage() {
   if (!FRESH && packageReady(PKG_DIR)) {
-    console.log('• 复用本地缓存 .cache/phosphor-icons-core');
+    console.log('• 复用本地缓存 .cache/tabler-icons');
     return PKG_DIR;
   }
   if (OFFLINE) {
-    throw new Error('指定了 --offline，但本地没有可用的 .cache/phosphor-icons-core 缓存。去掉 --offline 后重试即可联网下载。');
+    throw new Error('指定了 --offline，但本地没有可用的 .cache/tabler-icons 缓存。去掉 --offline 后重试即可联网下载。');
   }
 
-  console.log('• 正在用 npm pack 下载 ' + PHOSPHOR_PKG + '（仅下载到本机 .cache 目录）…');
+  console.log('• 正在用 npm pack 下载 ' + TABLER_PKG + '（仅下载到本机 .cache 目录）…');
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   fs.rmSync(PKG_ROOT, { recursive: true, force: true });
   fs.rmSync(PKG_DIR, { recursive: true, force: true });
 
-  const packed = run('npm', ['pack', PHOSPHOR_PKG, '--pack-destination', CACHE_DIR]);
+  const packed = run('npm', ['pack', TABLER_PKG, '--pack-destination', CACHE_DIR]);
   const tgzName = packed.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) { return /\.tgz$/.test(s); }).pop();
   if (!tgzName) throw new Error('npm pack 没有返回 tarball 文件名：\n' + packed);
   const tgzPath = path.join(CACHE_DIR, tgzName);
@@ -183,16 +177,31 @@ function ensurePackage() {
   try { fs.unlinkSync(tgzPath); } catch (e) {}
 
   if (!packageReady(PKG_DIR)) throw new Error('解压后的图标包结构不符合预期：' + PKG_DIR);
-  console.log('• 图标包已就绪：assets/regular + assets/bold + dist/index.umd.js');
+  console.log('• 图标包已就绪：icons/outline + icons/filled + icons.json');
   return PKG_DIR;
 }
 
-// Phosphor 的 SVG：<svg ... viewBox="0 0 256 256" fill="currentColor"><path d="..."/></svg>
-// 只取内部 path；颜色统一交给插件按设置替换。
+// Tabler 的 SVG：根 <svg> 上带 fill/stroke/stroke-width 等表现属性，path 继承它们。
+// 把根上的表现属性（除尺寸/class/命名空间外）下推到每个 path，使插件能统一改色与改线宽。
+// 跳过第一个仅用于撑开 viewBox 的占位 path（d="M0 0h24v24H0z"）。
 function svgToParts(svg) {
-  const vb = (svg.match(/viewBox="([^"]+)"/) || [])[1] || '0 0 256 256';
-  const inner = (svg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/) || [])[1] || '';
-  const body = inner.trim().replace(/<path(?![^>]*\bfill=)/g, '<path fill="currentColor"');
+  const vb = (svg.match(/viewBox="([^"]+)"/) || [])[1] || '0 0 24 24';
+  let inner = (svg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/) || [])[1] || '';
+  // 去掉占位 path
+  inner = inner.replace(/<path[^>]*\bd="M0 0h24v24H0z"[^>]*\/>/gi, '');
+  // 从根标签提取表现属性
+  const openTag = (svg.match(/<svg[^>]*>/) || [])[0] || '';
+  const keep = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'];
+  const attrs = [];
+  keep.forEach(function (k) {
+    const m = openTag.match(new RegExp('\\b' + k + '\\s*=\\s*"([^"]*)"'));
+    if (m) attrs.push(k + '="' + m[1] + '"');
+  });
+  const attrStr = attrs.length ? ' ' + attrs.join(' ') : '';
+  // 给每个没有自己 fill/stroke 的 path 补上根属性，颜色统一用 currentColor
+  let body = inner.trim();
+  body = body.replace(/currentColor/g, 'currentColor'); // 保留占位，交给插件替换
+  body = body.replace(/<path(?![^>]*\bfill=)(?![^>]*\bstroke=)/g, '<path' + attrStr);
   return { viewBox: vb, body: body };
 }
 
@@ -215,7 +224,7 @@ function zhSearchTerms(name) {
 
 function buildTags(name, entry, styleWords, catZh) {
   const zh = zhSearchTerms(name);
-  const catEn = String(entry.figma_category || '').toLowerCase();
+  const catEn = String(entry.category || '').toLowerCase();
   const raw = [name, name.replace(/-/g, '')].concat(styleWords);
   if (zh.phrase) raw.push(zh.phrase);
   raw.push(catZh, catEn);
@@ -233,67 +242,60 @@ function buildTags(name, entry, styleWords, catZh) {
 }
 
 function extractIcons(pkgDir) {
-  const catalog = require(path.join(pkgDir, 'dist', 'index.umd.js')).icons;
-  if (!Array.isArray(catalog) || !catalog.length) throw new Error('无法读取 Phosphor 图标目录（dist/index.umd.js）');
+  const catalog = JSON.parse(fs.readFileSync(path.join(pkgDir, 'icons.json'), 'utf8'));
+  const outlineDir = path.join(pkgDir, 'icons', 'outline');
+  const filledDir = path.join(pkgDir, 'icons', 'filled');
+  const names = Object.keys(catalog);
+  if (!names.length) throw new Error('无法读取 Tabler 图标目录（icons.json）');
 
-  const regDir = path.join(pkgDir, 'assets', 'regular');
-  const boldDir = path.join(pkgDir, 'assets', 'bold');
   const line = [];
   const bold = [];
-  const seen = new Set();
   const failed = [];
 
-  catalog.forEach(function (entry) {
-    const name = entry.name; // kebab-case，如 arrow-down
-    const catEn = entry.figma_category || '';
+  names.forEach(function (name) {
+    const entry = catalog[name] || {};
+    const catEn = entry.category || '';
     const catZh = CATEGORY_ZH[catEn] || '其他';
+    const tagEntry = { category: catEn, tags: entry.tags || [] };
 
-    // 线性：Regular 字重
-    const regFile = path.join(regDir, name + '.svg');
-    if (fs.existsSync(regFile)) {
-      const parts = svgToParts(fs.readFileSync(regFile, 'utf8'));
-      const id = 'ia-' + name;
-      if (parts.body && !seen.has(id)) {
-        seen.add(id);
-        line.push({
-          id: id,
-          name: name,
-          original: name,
-          category: catZh,
-          tags: buildTags(name, entry, ['linear', 'line', 'outline', '线性'], catZh),
-          style: 'line',
-          viewBox: parts.viewBox,
-          body: parts.body
-        });
-      } else {
-        failed.push(name + ':empty-or-duplicate-regular');
-      }
-    } else {
-      failed.push(name + ':no-regular');
+    // outline：真正的描边图标，stroke-width 可调
+    if (entry.styles && entry.styles.outline) {
+      const file = path.join(outlineDir, name + '.svg');
+      if (fs.existsSync(file)) {
+        const parts = svgToParts(fs.readFileSync(file, 'utf8'));
+        if (parts.body) {
+          line.push({
+            id: 'tb-o-' + name,
+            name: name,
+            original: name,
+            category: catZh,
+            tags: buildTags(name, tagEntry, ['outline', 'line', 'stroke', '描边', '线性', '可调线宽'], catZh),
+            style: 'line',
+            viewBox: parts.viewBox,
+            body: parts.body
+          });
+        } else failed.push(name + ':empty-outline');
+      } else failed.push(name + ':no-outline');
     }
 
-    // 粗体：Bold 字重
-    const boldFile = path.join(boldDir, name + '-bold.svg');
-    if (fs.existsSync(boldFile)) {
-      const parts = svgToParts(fs.readFileSync(boldFile, 'utf8'));
-      const id = 'ib-' + name;
-      if (parts.body && !seen.has(id)) {
-        seen.add(id);
-        bold.push({
-          id: id,
-          name: name,
-          original: name,
-          category: catZh,
-          tags: buildTags(name, entry, ['bold', 'thick', '粗体'], catZh),
-          style: 'bold',
-          viewBox: parts.viewBox,
-          body: parts.body
-        });
-      } else {
-        failed.push(name + ':empty-or-duplicate-bold');
-      }
-    } else {
-      failed.push(name + ':no-bold');
+    // filled：面性实心图标
+    if (entry.styles && entry.styles.filled) {
+      const file = path.join(filledDir, name + '.svg');
+      if (fs.existsSync(file)) {
+        const parts = svgToParts(fs.readFileSync(file, 'utf8'));
+        if (parts.body) {
+          bold.push({
+            id: 'tb-f-' + name,
+            name: name,
+            original: name,
+            category: catZh,
+            tags: buildTags(name, tagEntry, ['filled', 'solid', '面性', '实心', '填充'], catZh),
+            style: 'bold',
+            viewBox: parts.viewBox,
+            body: parts.body
+          });
+        } else failed.push(name + ':empty-filled');
+      } else failed.push(name + ':no-filled');
     }
   });
 
@@ -361,8 +363,8 @@ function main() {
   const sizeMB = (Buffer.byteLength(code) / 1024 / 1024).toFixed(2);
 
   console.log('');
-  console.log('✔ 图标来源：Phosphor Icons（MIT License）');
-  console.log('✔ 图标数据：线性 ' + lineCount + ' 个 + 粗体 ' + boldCount + ' 个 = 共 ' + icons.length + ' 个');
+  console.log('✔ 图标来源：Tabler Icons（MIT License）');
+  console.log('✔ 图标数据：描边 ' + lineCount + ' 个 + 面性 ' + boldCount + ' 个 = 共 ' + icons.length + ' 个');
   console.log('✔ 已生成 code.js（' + sizeMB + ' MB）');
   console.log('');
   console.log('下一步：Figma 桌面端 → Plugins → Development → Import plugin from manifest… → 选择本目录的 manifest.json');
