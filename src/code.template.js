@@ -25,7 +25,7 @@ const FAV_KEY = 'myicons.favorites.v1';
 const RECENT_KEY = 'myicons.recent.v1';
 const UI_SIZE_KEY = 'myicons.uiSize.v1';
 
-const DEFAULT_SETTINGS = { size: 24, color: '#000000', strokeWidth: null };
+const DEFAULT_SETTINGS = { size: 24, color: '#000000', strokeWidth: null, layout: 'row' };
 const DEFAULT_UI_SIZE = { width: 380, height: 600 };
 
 const state = {
@@ -204,6 +204,80 @@ function pushState() {
   pushState();
 })();
 
+// ===================== 连续插入排列 =====================
+// 连续点击多个图标时自动错开位置，避免全部叠在视口中心同一点。
+// 判定为"连续"的条件：布局与尺寸未变、视口未移动、上次插入的节点仍被选中、间隔未超时。
+// 任一条件不满足即从视口中心重新开始，不会跑到屏幕外。
+const INSERT_GAP_MS = 30000;
+let insertCursor = null;
+
+function visibleBounds() {
+  const c = figma.viewport.center;
+  const zoom = Math.max(0.01, Number(figma.viewport.zoom) || 1);
+  const b = figma.viewport.bounds;
+  if (b && isFinite(b.x) && isFinite(b.y) && isFinite(b.width) && isFinite(b.height) && b.width > 0 && b.height > 0) {
+    return b;
+  }
+  // 旧版 Figma 没有 viewport.bounds 时的兜底
+  return { x: c.x - 300 / zoom, y: c.y - 200 / zoom, width: 600 / zoom, height: 400 / zoom };
+}
+
+function nextInsertPosition(size) {
+  const layout = state.settings.layout || 'row';
+  const c = figma.viewport.center;
+  const now = Date.now();
+  const gap = Math.max(8, Math.round(size * 0.25));
+  const step = size + gap;
+  const margin = 24;
+
+  const selectedIds = (figma.currentPage.selection || []).map(function (n) { return n.id; });
+  const continuous = insertCursor &&
+    insertCursor.layout === layout &&
+    insertCursor.size === size &&
+    now - insertCursor.at <= INSERT_GAP_MS &&
+    Math.abs(c.x - insertCursor.centerX) < 1 &&
+    Math.abs(c.y - insertCursor.centerY) < 1 &&
+    insertCursor.nodeId && selectedIds.indexOf(insertCursor.nodeId) !== -1;
+
+  if (!continuous) {
+    const startX = Math.round(c.x - size / 2);
+    const startY = Math.round(c.y - size / 2);
+    insertCursor = {
+      layout: layout, size: size,
+      centerX: c.x, centerY: c.y,
+      startX: startX, startY: startY,
+      x: startX, y: startY,
+      at: now, nodeId: null
+    };
+    return { x: startX, y: startY };
+  }
+
+  if (layout === 'column') {
+    let y = insertCursor.y + step;
+    const b = visibleBounds();
+    if (y + size > b.y + b.height - margin) {
+      y = insertCursor.startY;
+      insertCursor.x += step;
+    }
+    insertCursor.y = y;
+  } else if (layout === 'row') {
+    let x = insertCursor.x + step;
+    const b = visibleBounds();
+    if (x + size > b.x + b.width - margin) {
+      x = insertCursor.startX;
+      insertCursor.y += step;
+    }
+    insertCursor.x = x;
+  } else {
+    // 重叠模式：回到起始点（保持旧行为）
+    insertCursor.x = insertCursor.startX;
+    insertCursor.y = insertCursor.startY;
+  }
+
+  insertCursor.at = now;
+  return { x: insertCursor.x, y: insertCursor.y };
+}
+
 figma.ui.onmessage = async function (msg) {
   if (!msg || !msg.type) return;
 
@@ -221,8 +295,9 @@ figma.ui.onmessage = async function (msg) {
 
     const size = Math.max(1, Number(state.settings.size) || 24);
     node.name = icon.name || icon.original || 'icon';
-    node.x = Math.round(figma.viewport.center.x - size / 2);
-    node.y = Math.round(figma.viewport.center.y - size / 2);
+    const pos = nextInsertPosition(size);
+    node.x = pos.x;
+    node.y = pos.y;
 
     // 打上来源标记，方便日后识别 / 批量替换
     try {
@@ -231,6 +306,7 @@ figma.ui.onmessage = async function (msg) {
     } catch (e) {}
 
     figma.currentPage.selection = [node];
+    if (insertCursor) insertCursor.nodeId = node.id;
     state.recent = [icon.id].concat(state.recent.filter(function (x) { return x !== icon.id; })).slice(0, 12);
     await setStore(RECENT_KEY, state.recent);
     figma.ui.postMessage({ type: 'inserted', id: icon.id, recent: state.recent });
