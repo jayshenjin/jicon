@@ -310,9 +310,11 @@
     <h2>管理我的图标</h2>
     <div class="manage-list" id="manageList"></div>
     <div class="modal-actions">
+      <button class="btn" id="importBtn">导入 JSON</button>
       <button class="btn" id="exportBtn">导出 JSON</button>
       <button class="btn primary" id="closeManage">完成</button>
     </div>
+    <input type="file" id="importFile" accept=".json,application/json" style="display:none" />
   </div>
 </div>
 
@@ -816,6 +818,44 @@
     a.href = URL.createObjectURL(blob); a.download = 'jicon-icons.json'; a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     toast('已导出自定义图标');
+  };
+  // 导入 JSON：兼容 { icons: [...] } 与纯数组；按 id 去重合并，不覆盖已有图标
+  $('importBtn').onclick = function () { $('importFile').click(); };
+  $('importFile').onchange = function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var incoming;
+      try {
+        var parsed = JSON.parse(String(reader.result));
+        incoming = Array.isArray(parsed) ? parsed : (parsed && parsed.icons);
+      } catch (err) { incoming = null; }
+      if (!Array.isArray(incoming) || !incoming.length) { toast('JSON 里没有可导入的图标'); return; }
+      var map = {};
+      state.custom.forEach(function (i) { map[i.id] = i; });
+      var added = 0;
+      incoming.forEach(function (i) {
+        if (!i || !i.id || !i.body) return;
+        if (!map[i.id]) { map[i.id] = i; added++; }
+        else {
+          // 同 id：补全缺失字段（如 attrs/name），不覆盖已有内容
+          var cur = map[i.id];
+          if (!cur.attrs && i.attrs) cur.attrs = i.attrs;
+          if (!cur.name && i.name) cur.name = i.name;
+          if (!cur.category && i.category) cur.category = i.category;
+          if (!cur.tags && i.tags) cur.tags = i.tags;
+        }
+      });
+      var merged = Object.keys(map).map(function (k) { return map[k]; });
+      parentPost({ type: 'save-custom', icons: merged });
+      state.custom = merged;
+      openManage();
+      render();
+      toast('已导入 ' + added + ' 个图标，当前共 ' + merged.length + ' 个');
+    };
+    reader.readAsText(file);
   };
 
   // ---- 设置 ----
