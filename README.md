@@ -76,7 +76,7 @@ jicon/
 │   └── build-icons.js       # 构建脚本：本地提取图标 → icons.json → 注入模板生成 code.js
 ├── icon.png                 # 插件图标 128×128 PNG（发布到 Community 时在发布对话框上传）
 ├── .github/
-│   └── FUNDING.yml          # 仓库顶部 Sponsor 按钮的跳转配置（爱发电等赞助渠道）
+│   └── FUNDING.yml          # 仓库顶部 Sponsor 按钮的跳转配置（指向微信 / 支付宝赞赏页）
 ├── docs/
 │   ├── preview.png          # README 展示图（1800×1350）
 │   ├── social-preview.png   # GitHub 社交分享预览图（1280×640，在仓库 Settings → Social preview 上传）
