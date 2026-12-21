@@ -5,11 +5,16 @@
  * 构建脚本：在本地准备图标数据，并生成 Figma 插件真正加载的 code.js。
  *
  * 为什么需要它？
- *   本仓库只开源插件框架（界面 + 主线程逻辑），不包含任何第三方图标素材。
- *   运行本脚本后，会按你现在本地的设置：
- *     1) 读取 icons.json（如果不存在，则用 npm pack 下载 iconsax-react 并提取 Linear + Bold 图标，
- *        写入 icons.json 作为本地缓存；icons.json 已被 .gitignore 忽略，不会被提交）；
+ *   本仓库只开源插件框架（界面 + 主线程逻辑），不包含图标素材，仓库体积很小。
+ *   运行本脚本后，会：
+ *     1) 读取 icons.json（如果不存在，则用 npm pack 下载 @phosphor-icons/core，提取
+ *        Regular（线性）与 Bold（粗体）两种字重的图标，写入 icons.json 作为本地缓存；
+ *        icons.json 与 code.js 已被 .gitignore 忽略，不会被提交）；
  *     2) 把图标数据注入 src/code.template.js 的占位符，在根目录生成 code.js。
+ *
+ * 图标来源：Phosphor Icons（https://phosphoricons.com），MIT License，
+ *   包名 @phosphor-icons/core（锁定 2.1.1 版本）。MIT 许可允许随插件一起分发，
+ *   因此构建出的插件可以发布到 Figma Community；署名信息见 NOTICE。
  *
  * 用法：
  *   npm run build               # 有 icons.json 就复用，没有就下载图标包并提取
@@ -17,8 +22,8 @@
  *   npm run build -- --offline  # 不联网：只允许使用已有的 icons.json 或 .cache 缓存
  *
  * 换成自己的图标集：
- *   把 icons.json 换成你自己的数组即可（字段：id / name / original / category / tags / style / body），
- *   再运行 npm run build。
+ *   把 icons.json 换成你自己的数组即可（字段：id / name / original / category / tags /
+ *   style / viewBox / body），再运行 npm run build。
  */
 
 const fs = require('fs');
@@ -27,116 +32,118 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const CACHE_DIR = path.join(ROOT, '.cache');
-const PKG_ROOT = path.join(CACHE_DIR, 'iconsax-react');
+const PKG_ROOT = path.join(CACHE_DIR, 'phosphor-icons-core');
 const PKG_DIR = path.join(PKG_ROOT, 'package');
 const ICONS_JSON = path.join(ROOT, 'icons.json');
 const TEMPLATE = path.join(ROOT, 'src', 'code.template.js');
 const OUT_CODE = path.join(ROOT, 'code.js');
 
-// 固定版本，保证不同时间构建出的图标集合一致（0.0.8 为开发插件时验证过的版本）
-const ICONSAX_PKG = 'iconsax-react@0.0.8';
+// 固定版本，保证不同时间构建出的图标集合一致
+const PHOSPHOR_PKG = '@phosphor-icons/core@2.1.1';
 
 const FLAGS = new Set(process.argv.slice(2));
 const FRESH = FLAGS.has('--fresh');
 const OFFLINE = FLAGS.has('--offline');
 
-// 官方 32 个分类的英文 → 中文映射
+// Phosphor 官方 figma_category（17 个）英文 → 中文映射
 const CATEGORY_ZH = {
-  'Archive': '归档', 'Arrow': '箭头', 'Astrology': '星座', 'Building': '建筑',
-  'Business': '商务', 'Call': '通话', 'Car': '汽车',
-  'Computers, Devices, Electronics': '数码设备', 'Content-Edit': '内容编辑',
-  'Crypto, Company': '加密货币·公司', 'Crypto, Currency': '加密货币·货币',
-  'Delivery': '物流配送', 'Design, Tools': '设计工具',
-  'Emails, Messages': '邮件消息', 'Essetional': '常用', 'Files': '文件',
-  'Grid': '网格布局', 'Location': '位置', 'Money': '金融货币',
-  'Notifications': '通知提醒', 'Programing': '编程开发',
-  'School, Learning': '学习教育', 'Search': '搜索', 'Security': '安全',
-  'Settings': '设置', 'Shop': '商店购物', 'Support, Like, Question': '支持与反馈',
-  'Time': '时间日期', 'Type, Paragraph, Character': '文字排版', 'Users': '用户人物',
-  'Video, Audio, Image': '音视频图像', 'Weather': '天气', 'Other': '其他'
+  'weather & nature': '天气自然',
+  'communication': '通讯消息',
+  'maps & travel': '地图出行',
+  'media': '媒体影音',
+  'time': '时间日期',
+  'games': '游戏娱乐',
+  'design': '设计工具',
+  'brands': '品牌标识',
+  'health & wellness': '健康医疗',
+  'system & devices': '系统设备',
+  'math & finance': '金融数学',
+  'office & editing': '办公编辑',
+  'commerce': '商业购物',
+  'arrows': '箭头方向',
+  'people': '用户人物',
+  'technology & development': '技术开发',
+  'security & warnings': '安全警告',
+  'education': '教育学习'
 };
 
-function toKebab(name) {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
-    .toLowerCase();
-}
-
-function extractVariantBody(src, variant) {
-  const m = src.match(new RegExp('var ' + variant + ' = function[^{]*\\{[\\s\\S]*?return ([\\s\\S]*?);\\n\\};'));
-  return m ? m[1] : null;
-}
-
-// Linear（线性）变体：保留 Iconsax 原始 stroke-width(1.5) / linecap / linejoin
-function lineJsxToSvgBody(jsx) {
-  const paths = [];
-  const re = /React\.createElement\("path",\s*\{([\s\S]*?)\}\)/g;
-  let m;
-  while ((m = re.exec(jsx)) !== null) {
-    const seg = m[1];
-    const d = (seg.match(/\bd:\s*"([^"]*)"/) || [])[1];
-    if (!d) continue;
-
-    const fillVal = (seg.match(/\bfill:\s*"([^"]*)"/) || [])[1];
-    const strokeVal = (seg.match(/\bstroke:\s*"([^"]*)"/) || [])[1];
-    const sw = (seg.match(/\bstrokeWidth:\s*"([^"]*)"/) || [])[1] || '1.5';
-    const lc = (seg.match(/\bstrokeLinecap:\s*"([^"]*)"/) || [])[1] || 'round';
-    const lj = (seg.match(/\bstrokeLinejoin:\s*"([^"]*)"/) || [])[1] || 'round';
-    const fillRule = (seg.match(/\bfillRule:\s*"([^"]*)"/) || [])[1];
-    const clipRule = (seg.match(/\bclipRule:\s*"([^"]*)"/) || [])[1];
-
-    let a = 'd="' + d + '"';
-    if (fillRule) a += ' fill-rule="' + fillRule + '"';
-    if (clipRule) a += ' clip-rule="' + clipRule + '"';
-
-    // 有明确 fill 的 path（如 Data2 的高亮块）：忠实保留颜色语义
-    if (fillVal && fillVal !== 'none') {
-      const f = fillVal === 'color' ? 'currentColor' : fillVal;
-      a += ' fill="' + f + '"';
-      if (strokeVal) a += ' stroke="' + (strokeVal === 'color' ? 'currentColor' : strokeVal) + '" stroke-width="' + sw + '"';
-    } else {
-      a += ' fill="none" stroke="currentColor" stroke-width="' + sw +
-        '" stroke-linecap="' + lc + '" stroke-linejoin="' + lj + '"';
-    }
-    paths.push('<path ' + a + '/>');
-  }
-  return paths.join('');
-}
-
-// Bold（粗体填充）变体：纯填充，不做任何描边改写
-const BOLD_KEEP_ATTRS = {
-  opacity: 'opacity',
-  fillRule: 'fill-rule',
-  clipRule: 'clip-rule',
-  strokeWidth: 'stroke-width',
-  strokeLinecap: 'stroke-linecap',
-  strokeLinejoin: 'stroke-linejoin',
-  strokeMiterlimit: 'stroke-miterlimit'
+// 图标名称里的高频英文词 → 中文搜索词（仅用于中文检索，可自行增删）
+const TOKEN_ZH = {
+  // 方向
+  arrow: '箭头', arrows: '箭头', up: '上', down: '下', left: '左', right: '右',
+  caret: '箭头', chevron: '箭头', back: '返回', forward: '前进', straight: '直',
+  clockwise: '顺时针', rotate: '旋转', shuffle: '随机', repeat: '循环', swap: '交换',
+  bend: '弯', elbow: '折角', top: '顶部', bottom: '底部',
+  // 人物
+  user: '用户', users: '用户', person: '人物', people: '人物', hand: '手', hands: '双手',
+  thumbs: '点赞', smiley: '表情', baby: '婴儿', gender: '性别', wheelchair: '轮椅',
+  // 建筑与自然
+  house: '首页房子', home: '首页', building: '建筑', office: '办公', chair: '椅子',
+  door: '门', window: '窗口', lamp: '灯', lightbulb: '灯泡灵感', tree: '树', plant: '植物',
+  flower: '花', sun: '太阳', moon: '月亮', cloud: '云', drop: '水滴', teardrop: '水滴',
+  fire: '火', rainbow: '彩虹', horizon: '地平线', snowflake: '雪花',
+  // 文件与编辑
+  file: '文件', folder: '文件夹', note: '笔记', notes: '笔记', article: '文章',
+  newspaper: '报纸新闻', book: '书', books: '书', bookmark: '书签', bookmarks: '书签',
+  copy: '复制', clipboard: '剪贴板', pencil: '铅笔编辑', pen: '钢笔', brush: '画笔',
+  paint: '绘画', palette: '调色板', eyedropper: '吸管取色', ruler: '尺子', scissors: '剪刀',
+  text: '文字', line: '线条', lines: '线条', list: '列表', rows: '行', columns: '分栏',
+  table: '表格', grid: '网格', number: '数字', letter: '字母', hash: '井号',
+  underline: '下划线', highlighter: '高亮', selection: '选区选择',
+  cursor: '光标', click: '点击', scribble: '涂鸦', vector: '矢量',
+  // 通讯
+  chat: '聊天消息', chats: '聊天消息', envelope: '信封邮件', mail: '邮件', phone: '电话',
+  call: '通话', bell: '铃铛通知', megaphone: '喇叭公告', microphone: '麦克风',
+  speaker: '扬声器声音', headphones: '耳机', share: '分享', link: '链接',
+  // 媒体
+  video: '视频', film: '影片', image: '图片', images: '图片', camera: '相机',
+  picture: '图片', music: '音乐', play: '播放', pause: '暂停', stop: '停止',
+  record: '录制', rewind: '快退', skip: '跳过', subtitles: '字幕', television: '电视',
+  radio: '收音机', podcasts: '播客', waveform: '波形', wave: '波形',
+  // 设备与技术
+  device: '设备', devices: '设备', mobile: '手机', tablet: '平板', desktop: '电脑桌面',
+  monitor: '显示器', screen: '屏幕', laptop: '笔记本电脑', mouse: '鼠标', keyboard: '键盘',
+  printer: '打印机', webcam: '摄像头', battery: '电池', charging: '充电', wifi: '无线网络',
+  bluetooth: '蓝牙', signal: '信号', cell: '信号', code: '代码', terminal: '终端',
+  git: 'Git', gitlab: 'GitLab', github: 'GitHub', google: '谷歌', apple: '苹果',
+  microsoft: '微软', network: '网络', globe: '地球全球', cpu: '处理器', bug: '漏洞',
+  brackets: '括号', database: '数据库', server: '服务器', tower: '信号塔',
+  // 时间
+  clock: '时钟时间', calendar: '日历日期', hourglass: '沙漏', timer: '计时器',
+  alarm: '闹钟', sunrise: '日出', sunset: '日落',
+  // 金融与商业
+  currency: '货币', money: '钱货币', coin: '硬币', coins: '硬币', dollar: '美元',
+  percent: '百分比', chart: '图表', trend: '趋势', receipt: '收据小票',
+  shopping: '购物', cart: '购物车', bag: '包购物袋', basket: '篮子', tag: '标签',
+  storefront: '商店', briefcase: '公文包', suitcase: '行李箱', bank: '银行',
+  // 状态与符号
+  check: '对勾勾选', checks: '对勾', x: '关闭叉', plus: '加号添加', minus: '减号移除',
+  warning: '警告', question: '问题帮助', info: '信息', prohibit: '禁止', lock: '锁',
+  unlock: '解锁', key: '钥匙', shield: '盾牌安全', eye: '眼睛查看', eyes: '眼睛',
+  star: '星星收藏', heart: '爱心喜欢', flag: '旗帜', seal: '印章认证', medal: '奖牌',
+  crown: '皇冠', gear: '设置齿轮', sliders: '滑块调节', faders: '滑块调节',
+  funnel: '筛选漏斗', magnifying: '放大镜搜索', trash: '垃圾桶删除', spinner: '加载',
+  toggle: '开关', power: '电源', download: '下载', upload: '上传',
+  // 地点与交通
+  map: '地图', pin: '定位图钉', gps: '定位', compass: '指南针', airplane: '飞机',
+  plane: '飞机', car: '汽车', bus: '公交', train: '火车', truck: '卡车', bicycle: '自行车',
+  moped: '电动车', rocket: '火箭', anchor: '锚点', traffic: '交通', escalator: '扶梯',
+  // 其他常见
+  simple: '简约', logo: '标志', circle: '圆形', circles: '圆形', square: '方形',
+  squares: '方形', rectangle: '矩形', triangle: '三角形', diamond: '钻石', cube: '立方体',
+  stack: '堆叠', box: '盒子', package: '包裹', archive: '归档', tray: '托盘',
+  glass: '杯子', coffee: '咖啡', bowl: '碗', fork: '叉子', knife: '刀', egg: '蛋',
+  orange: '橙子', fish: '鱼', beer: '啤酒', bottle: '瓶子', shirt: '衬衫',
+  sneaker: '运动鞋', hat: '帽子', glasses: '眼镜', umbrella: '雨伞', magnet: '磁铁',
+  ladder: '梯子', wrench: '扳手工具', hammer: '锤子', plug: '插头', pipe: '管道',
+  thermometer: '温度计', fingerprint: '指纹', scan: '扫描', ticket: '票', gift: '礼物',
+  balloon: '气球', trophy: '奖杯', dice: '骰子', game: '游戏', controller: '手柄',
+  ball: '球', football: '足球', basketball: '篮球', baseball: '棒球', first: '第一',
+  aid: '急救', pill: '药片', one: '一', two: '二', three: '三', four: '四',
+  five: '五', six: '六', seven: '七', eight: '八', nine: '九', zero: '零',
+  half: '半', double: '双', full: '满', empty: '空', open: '打开', closed: '关闭',
+  dashed: '虚线', placeholder: '占位'
 };
-
-function boldJsxToSvgBody(jsx) {
-  const paths = [];
-  const re = /React\.createElement\("path",\s*\{([\s\S]*?)\}\)/g;
-  let m;
-  while ((m = re.exec(jsx)) !== null) {
-    const seg = m[1];
-    const d = (seg.match(/\bd:\s*"([^"]*)"/) || [])[1];
-    if (!d) continue;
-    const hasFill = /\bfill:\s*"[^"]*"/.test(seg);
-    const hasStroke = /\bstroke:\s*"[^"]*"/.test(seg);
-    let attrs = 'd="' + d + '"';
-    Object.keys(BOLD_KEEP_ATTRS).forEach(function (k) {
-      const v = (seg.match(new RegExp('\\b' + k + ':\\s*"([^"]*)"')) || [])[1];
-      if (v) attrs += ' ' + BOLD_KEEP_ATTRS[k] + '="' + v + '"';
-    });
-    if (hasFill) attrs += ' fill="currentColor"';
-    else if (hasStroke) attrs += ' fill="none" stroke="currentColor"';
-    else attrs += ' fill="currentColor"';
-    paths.push('<path ' + attrs + '/>');
-  }
-  return paths.join('');
-}
 
 function run(cmd, cmdArgs, opts) {
   const isWin = process.platform === 'win32';
@@ -145,24 +152,27 @@ function run(cmd, cmdArgs, opts) {
 }
 
 function packageReady(dir) {
-  return fs.existsSync(path.join(dir, 'dist', 'esm')) && fs.existsSync(path.join(dir, 'dist', 'meta-data.json'));
+  return fs.existsSync(path.join(dir, 'dist', 'index.umd.js')) &&
+    fs.existsSync(path.join(dir, 'assets', 'regular')) &&
+    fs.existsSync(path.join(dir, 'assets', 'bold')) &&
+    fs.existsSync(path.join(dir, 'LICENSE'));
 }
 
 function ensurePackage() {
   if (!FRESH && packageReady(PKG_DIR)) {
-    console.log('• 复用本地缓存 .cache/iconsax-react');
+    console.log('• 复用本地缓存 .cache/phosphor-icons-core');
     return PKG_DIR;
   }
   if (OFFLINE) {
-    throw new Error('指定了 --offline，但本地没有可用的 .cache/iconsax-react 缓存。去掉 --offline 后重试即可联网下载。');
+    throw new Error('指定了 --offline，但本地没有可用的 .cache/phosphor-icons-core 缓存。去掉 --offline 后重试即可联网下载。');
   }
 
-  console.log('• 正在用 npm pack 下载 ' + ICONSAX_PKG + '（仅下载到本机 .cache 目录）…');
+  console.log('• 正在用 npm pack 下载 ' + PHOSPHOR_PKG + '（仅下载到本机 .cache 目录）…');
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   fs.rmSync(PKG_ROOT, { recursive: true, force: true });
   fs.rmSync(PKG_DIR, { recursive: true, force: true });
 
-  const packed = run('npm', ['pack', ICONSAX_PKG, '--pack-destination', CACHE_DIR]);
+  const packed = run('npm', ['pack', PHOSPHOR_PKG, '--pack-destination', CACHE_DIR]);
   const tgzName = packed.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) { return /\.tgz$/.test(s); }).pop();
   if (!tgzName) throw new Error('npm pack 没有返回 tarball 文件名：\n' + packed);
   const tgzPath = path.join(CACHE_DIR, tgzName);
@@ -173,78 +183,117 @@ function ensurePackage() {
   try { fs.unlinkSync(tgzPath); } catch (e) {}
 
   if (!packageReady(PKG_DIR)) throw new Error('解压后的图标包结构不符合预期：' + PKG_DIR);
-  console.log('• 图标包已就绪：dist/esm + dist/meta-data.json');
+  console.log('• 图标包已就绪：assets/regular + assets/bold + dist/index.umd.js');
   return PKG_DIR;
 }
 
+// Phosphor 的 SVG：<svg ... viewBox="0 0 256 256" fill="currentColor"><path d="..."/></svg>
+// 只取内部 path；颜色统一交给插件按设置替换。
+function svgToParts(svg) {
+  const vb = (svg.match(/viewBox="([^"]+)"/) || [])[1] || '0 0 256 256';
+  const inner = (svg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/) || [])[1] || '';
+  const body = inner.trim().replace(/<path(?![^>]*\bfill=)/g, '<path fill="currentColor"');
+  return { viewBox: vb, body: body };
+}
+
+// 名称逐词翻译成中文搜索词（仅用于检索，不改显示名）
+function zhSearchTerms(name) {
+  const tokens = name.split('-');
+  const words = [];
+  let allKnown = true;
+  tokens.forEach(function (t) {
+    const z = TOKEN_ZH[t];
+    if (z) {
+      if (words.indexOf(z) === -1) words.push(z);
+    } else {
+      allKnown = false;
+    }
+  });
+  const phrase = allKnown ? tokens.map(function (t) { return TOKEN_ZH[t]; }).join('') : '';
+  return { words: words, phrase: phrase };
+}
+
+function buildTags(name, entry, styleWords, catZh) {
+  const zh = zhSearchTerms(name);
+  const catEn = String(entry.figma_category || '').toLowerCase();
+  const raw = [name, name.replace(/-/g, '')].concat(styleWords);
+  if (zh.phrase) raw.push(zh.phrase);
+  raw.push(catZh, catEn);
+  zh.words.forEach(function (w) { raw.push(w); });
+  (entry.tags || []).forEach(function (t) {
+    if (t && !/^\*.*\*$/.test(t)) raw.push(String(t).toLowerCase());
+  });
+  const seen = new Set();
+  const out = [];
+  raw.forEach(function (t) {
+    const v = String(t).trim().toLowerCase();
+    if (v && !seen.has(v)) { seen.add(v); out.push(v); }
+  });
+  return out.slice(0, 24);
+}
+
 function extractIcons(pkgDir) {
-  const esmDir = path.join(pkgDir, 'dist', 'esm');
-  const meta = JSON.parse(fs.readFileSync(path.join(pkgDir, 'dist', 'meta-data.json'), 'utf8'));
+  const catalog = require(path.join(pkgDir, 'dist', 'index.umd.js')).icons;
+  if (!Array.isArray(catalog) || !catalog.length) throw new Error('无法读取 Phosphor 图标目录（dist/index.umd.js）');
 
-  const nameToCat = {};
-  meta.categories.forEach(function (c) {
-    c.icons.forEach(function (icon) { nameToCat[icon] = c.name; });
-  });
-
-  const files = fs.readdirSync(esmDir).filter(function (f) {
-    return /\.js$/.test(f) && !f.startsWith('_');
-  });
-
+  const regDir = path.join(pkgDir, 'assets', 'regular');
+  const boldDir = path.join(pkgDir, 'assets', 'bold');
   const line = [];
   const bold = [];
   const seen = new Set();
   const failed = [];
 
-  files.forEach(function (file) {
-    const iconName = path.basename(file, '.js');
-    const src = fs.readFileSync(path.join(esmDir, file), 'utf8');
-    const catEn = nameToCat[iconName] || 'Other';
-    const kebab = toKebab(iconName);
+  catalog.forEach(function (entry) {
+    const name = entry.name; // kebab-case，如 arrow-down
+    const catEn = entry.figma_category || '';
+    const catZh = CATEGORY_ZH[catEn] || '其他';
 
-    // Linear
-    const lineJsx = extractVariantBody(src, 'Linear');
-    if (lineJsx) {
-      const body = lineJsxToSvgBody(lineJsx);
-      const id = 'ia-' + kebab;
-      if (body && !seen.has(id)) {
+    // 线性：Regular 字重
+    const regFile = path.join(regDir, name + '.svg');
+    if (fs.existsSync(regFile)) {
+      const parts = svgToParts(fs.readFileSync(regFile, 'utf8'));
+      const id = 'ia-' + name;
+      if (parts.body && !seen.has(id)) {
         seen.add(id);
         line.push({
           id: id,
-          name: iconName,
-          original: kebab,
-          category: 'Iconsax·' + (CATEGORY_ZH[catEn] || catEn),
-          tags: [kebab, iconName.toLowerCase(), catEn.toLowerCase(), 'linear', '线性'],
+          name: name,
+          original: name,
+          category: catZh,
+          tags: buildTags(name, entry, ['linear', 'line', 'outline', '线性'], catZh),
           style: 'line',
-          body: body
+          viewBox: parts.viewBox,
+          body: parts.body
         });
       } else {
-        failed.push(iconName + ':empty-or-duplicate-linear');
+        failed.push(name + ':empty-or-duplicate-regular');
       }
     } else {
-      failed.push(iconName + ':no-linear');
+      failed.push(name + ':no-regular');
     }
 
-    // Bold
-    const boldJsx = extractVariantBody(src, 'Bold');
-    if (boldJsx) {
-      const body = boldJsxToSvgBody(boldJsx);
-      const id = 'ib-' + kebab;
-      if (body && !seen.has(id)) {
+    // 粗体：Bold 字重
+    const boldFile = path.join(boldDir, name + '-bold.svg');
+    if (fs.existsSync(boldFile)) {
+      const parts = svgToParts(fs.readFileSync(boldFile, 'utf8'));
+      const id = 'ib-' + name;
+      if (parts.body && !seen.has(id)) {
         seen.add(id);
         bold.push({
           id: id,
-          name: iconName,
-          original: kebab,
-          category: 'Iconsax粗·' + (CATEGORY_ZH[catEn] || catEn),
-          tags: [kebab, iconName.toLowerCase(), catEn.toLowerCase(), 'bold', '粗体'],
-          style: 'fill',
-          body: body
+          name: name,
+          original: name,
+          category: catZh,
+          tags: buildTags(name, entry, ['bold', 'thick', '粗体'], catZh),
+          style: 'bold',
+          viewBox: parts.viewBox,
+          body: parts.body
         });
       } else {
-        failed.push(iconName + ':empty-or-duplicate-bold');
+        failed.push(name + ':empty-or-duplicate-bold');
       }
     } else {
-      failed.push(iconName + ':no-bold');
+      failed.push(name + ':no-bold');
     }
   });
 
@@ -274,7 +323,8 @@ function buildCode(icons) {
   if (template.indexOf(marker) === -1) {
     throw new Error('src/code.template.js 里找不到占位符 ' + marker);
   }
-  const code = template.replace(marker, function () { return JSON.stringify(icons, null, 2); });
+  // 图标数据用紧凑 JSON 写入，避免 code.js 因缩进膨胀
+  const code = template.replace(marker, function () { return JSON.stringify(icons); });
   fs.writeFileSync(OUT_CODE, code, 'utf8');
   return code;
 }
@@ -311,6 +361,7 @@ function main() {
   const sizeMB = (Buffer.byteLength(code) / 1024 / 1024).toFixed(2);
 
   console.log('');
+  console.log('✔ 图标来源：Phosphor Icons（MIT License）');
   console.log('✔ 图标数据：线性 ' + lineCount + ' 个 + 粗体 ' + boldCount + ' 个 = 共 ' + icons.length + ' 个');
   console.log('✔ 已生成 code.js（' + sizeMB + ' MB）');
   console.log('');

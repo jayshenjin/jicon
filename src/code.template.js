@@ -1,14 +1,20 @@
 /* JICON · Figma 插件主线程（模板） */
 /* eslint-disable no-undef */
+/*
+ * JICON — MIT License, Copyright (c) 2026 jayshenjin
+ * 内置图标来自 Phosphor Icons (https://phosphoricons.com), MIT License,
+ * Copyright (c) 2023 Phosphor Icons. 完整许可文本见仓库 NOTICE。
+ */
 
 // ⚠️ 这是模板文件，不要直接把它当成插件入口。
 // 运行 `npm run build` 后，scripts/build-icons.js 会把图标数据注入下面的占位符，
 // 在仓库根目录生成真正的 code.js（manifest.json 的 main 指向它）。
 
 // ===================== 内置图标数据 =====================
-// 图标数据由构建脚本在本地生成，不随本仓库分发。
-// 数据结构：id / name(显示名) / original / category / tags / style('line'|'fill') / body
-// body 为 24x24 网格内 <svg> 的内容。也可以在插件面板点「+ 添加图标」（保存在本地，不写文件）。
+// 图标数据由构建脚本在本地生成（来源：Phosphor Icons，MIT License），不随本仓库分发。
+// 数据结构：id / name(显示名) / original / category / tags / style('line'|'bold') /
+//           viewBox（如 "0 0 256 256"）/ body（<svg> 内部内容，颜色为 currentColor）。
+// 也可以在插件面板点「+ 添加图标」（保存在本地，不写文件）。
 const SEED_ICONS = /*__SEED_ICONS__*/[];
 
 // ===================== 存储键 =====================
@@ -19,7 +25,7 @@ const FAV_KEY = 'myicons.favorites.v1';
 const RECENT_KEY = 'myicons.recent.v1';
 const UI_SIZE_KEY = 'myicons.uiSize.v1';
 
-const DEFAULT_SETTINGS = { size: 24, color: '#000000', strokeWidth: 1.5, strokeOverride: false };
+const DEFAULT_SETTINGS = { size: 24, color: '#000000' };
 const DEFAULT_UI_SIZE = { width: 380, height: 600 };
 
 const state = {
@@ -95,20 +101,11 @@ function buildSvg(icon, settings) {
   }
 
   const color = settings.color || '#000000';
-  let body = (icon.body || '').replace(/currentColor/g, color);
+  const body = (icon.body || '').replace(/currentColor/g, color);
 
-  // 用户主动设置了线宽覆盖时才改写描边；否则完全尊重图标自带的原始线宽
-  // （Iconsax 线性原始为 1.5，Bold 为纯填充不描边）。
-  if (settings.strokeOverride && icon.style !== 'fill') {
-    const sw = Number(settings.strokeWidth) || 1.5;
-    body = body.replace(/stroke-width="[^"]*"/g, 'stroke-width="' + sw + '"');
-    if (!/stroke-width=/.test(body)) {
-      body = body.replace(/<path /g, '<path stroke-width="' + sw + '" ');
-    }
-  }
-
-  const attrs = 'viewBox="0 0 24 24" fill="none"';
-  return '<svg ' + attrs + ' width="' + size + '" height="' + size + '">' + body + '</svg>';
+  // 内置图标为纯填充路径（Phosphor Regular / Bold 两种字重），按数据集自带的 viewBox 输出
+  const vb = icon.viewBox || '0 0 24 24';
+  return '<svg viewBox="' + vb + '" fill="none" width="' + size + '" height="' + size + '">' + body + '</svg>';
 }
 
 function findIcon(id) {
@@ -143,8 +140,16 @@ function pushState() {
   state.custom = Array.isArray(savedCustom) ? savedCustom : [];
   const savedLabel = await getStore(CUSTOM_LABEL_KEY, '');
   state.customLabel = typeof savedLabel === 'string' ? savedLabel.slice(0, 24) : '';
-  state.favorites = await getStore(FAV_KEY, []);
-  state.recent = await getStore(RECENT_KEY, []);
+  const storedFav = await getStore(FAV_KEY, []);
+  const storedRecent = await getStore(RECENT_KEY, []);
+  // 过滤掉当前图标库里已不存在的 id（例如切换图标集后遗留的旧收藏 / 最近使用）
+  const known = function (id) {
+    for (let i = 0; i < SEED_ICONS.length; i++) if (SEED_ICONS[i].id === id) return true;
+    for (let j = 0; j < state.custom.length; j++) if (state.custom[j].id === id) return true;
+    return false;
+  };
+  state.favorites = (Array.isArray(storedFav) ? storedFav : []).filter(known);
+  state.recent = (Array.isArray(storedRecent) ? storedRecent : []).filter(known).slice(0, 12);
   state.settings = Object.assign({}, DEFAULT_SETTINGS, await getStore(SETTINGS_KEY, {}));
   const savedUi = await getStore(UI_SIZE_KEY, null);
   if (savedUi && savedUi.width && savedUi.height) {

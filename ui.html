@@ -262,7 +262,6 @@
 <div class="footer">
   <label>尺寸 <input id="size" type="number" min="8" max="512" step="1" value="24" /></label>
   <label>颜色 <button type="button" id="colorBtn" class="color-swatch" title="选择颜色" aria-label="选择颜色"><span id="colorDot"></span></button></label>
-  <label title="默认使用图标原始线宽；勾选后强制覆盖（仅对线性图标有效）"><input id="strokeOverride" type="checkbox" /> 改线宽 <input id="stroke" type="number" min="0.5" max="5" step="0.25" value="1.5" /></label>
   <span class="spacer"></span>
   <button class="btn" id="manageBtn">管理</button>
   <button class="btn primary" id="addBtn">+ 添加图标</button>
@@ -275,7 +274,7 @@
     <div class="field">
       <span>粘贴 SVG（完整 &lt;svg&gt;…&lt;/svg&gt;，或仅内部路径）</span>
       <textarea id="svgInput" placeholder='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="..."/></svg>'></textarea>
-      <div class="hint">内部路径会按当前线宽/颜色以 24×24 网格渲染；完整 SVG 会保留原有样式。</div>
+      <div class="hint">内部路径会按当前颜色以 24×24 网格渲染；完整 SVG 会保留原有样式。</div>
     </div>
     <div class="row">
       <div class="field"><span>名称</span><input id="iconName" type="text" placeholder="例如：返回" /></div>
@@ -334,7 +333,7 @@
 
   var state = {
     seed: [], custom: [], customLabel: '', favorites: [], recent: [],
-    settings: { size: 24, color: '#000000', strokeWidth: 1.5, strokeOverride: false },
+    settings: { size: 24, color: '#000000' },
     category: '全部', tab: 'all', style: 'all', query: ''
   };
 
@@ -384,13 +383,9 @@
       return '<svg ' + icon.attrs + ' width="' + size + '" height="' + size + '">' + icon.body + '</svg>';
     }
     var c = state.settings.color || '#000000';
-    var body = String(icon.body || '').replace(/currentColor/g, esc(c));
-    if (state.settings.strokeOverride && icon.style !== 'fill') {
-      var sw = Number(state.settings.strokeWidth) || 1.5;
-      body = body.replace(/stroke-width="[^"]*"/g, 'stroke-width="' + sw + '"');
-      if (!/stroke-width=/.test(body)) body = body.replace(/<path /g, '<path stroke-width="' + sw + '" ');
-    }
-    return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none">' + body + '</svg>';
+    var body = String(icon.body || '').replace(/currentColor/g, c);
+    var vb = icon.viewBox || '0 0 24 24';
+    return '<svg viewBox="' + vb + '" width="' + size + '" height="' + size + '" fill="none">' + body + '</svg>';
   }
 
   function allIcons() { return state.seed.concat(state.custom); }
@@ -444,8 +439,8 @@
     var customCount = state.custom.length;
     var styles = [
       { key: 'all', label: '全部风格' },
-      { key: 'line', label: 'Iconsax 线性' },
-      { key: 'bold', label: 'Iconsax 粗体' },
+      { key: 'line', label: 'Phosphor 线性' },
+      { key: 'bold', label: 'Phosphor 粗体' },
       { key: 'custom', label: customLabelName() + ' ' + customCount }
     ];
     var cats = ['全部'];
@@ -774,9 +769,7 @@
       type: 'save-settings',
       settings: {
         size: Number($('size').value) || 24,
-        color: state.settings.color || '#000000',
-        strokeWidth: Number($('stroke').value) || 1.5,
-        strokeOverride: $('strokeOverride').checked
+        color: state.settings.color || '#000000'
       }
     });
   }
@@ -1011,16 +1004,6 @@
   });
 
   $('size').onchange = pushSettings;
-  $('stroke').onchange = function () {
-    state.settings.strokeWidth = Number($('stroke').value) || 1.5;
-    pushSettings();
-    refreshVisibleColors();
-  };
-  $('strokeOverride').onchange = function () {
-    state.settings.strokeOverride = $('strokeOverride').checked;
-    pushSettings();
-    refreshVisibleColors();
-  };
   syncColorUI();
 
   // ---- 搜索 ----
@@ -1052,8 +1035,6 @@
       state.recent = msg.recent || [];
       state.settings = msg.settings || state.settings;
       $('size').value = state.settings.size || 24;
-      $('stroke').value = state.settings.strokeWidth || 1.5;
-      $('strokeOverride').checked = !!state.settings.strokeOverride;
       syncColorUI();
       if (!$('colorPop').classList.contains('show')) syncPickerFromColor();
       // 只有图标 / 收藏 / 最近使用 / 标签名变化时才重建列表；仅设置变化时只刷新预览颜色，避免列表跳回顶部
