@@ -1,8 +1,8 @@
 {
-  "name": "my-icons-figma-plugin",
+  "name": "my-icon",
   "version": "1.0.0",
   "private": true,
-  "description": "我的图标库：可搜索、可收藏、可自定义添加图标的 Figma / FigJam 图标库插件（框架代码）",
+  "description": "My Icon：可搜索、可收藏、可自定义添加图标的 Figma / FigJam 图标库插件（框架代码）",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build-icons.js",

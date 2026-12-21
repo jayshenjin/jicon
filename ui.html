@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>我的图标库</title>
+<title>My Icon</title>
 <style>
   :root {
     --bg: var(--figma-color-bg, #ffffff);
@@ -246,7 +246,7 @@
 <div class="header">
   <div class="title-row">
     <div class="logo">图</div>
-    <h1>我的图标库</h1>
+    <h1>My Icon</h1>
     <span class="count" id="count"></span>
   </div>
   <div class="search-wrap">
@@ -761,7 +761,7 @@
   $('closeManage').onclick = function () { $('manageOverlay').classList.remove('show'); };
   $('manageOverlay').onclick = function (e) { if (e.target === $('manageOverlay')) $('manageOverlay').classList.remove('show'); };
   $('exportBtn').onclick = function () {
-    var data = JSON.stringify({ name: '我的图标库', icons: state.custom }, null, 2);
+    var data = JSON.stringify({ name: 'My Icon', icons: state.custom }, null, 2);
     var blob = new Blob([data], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'my-icons.json'; a.click();
