@@ -6,7 +6,7 @@
 
 > **本仓库只包含框架代码，不含图标素材；** 图标数据由构建脚本在本机生成（产物已加入 `.gitignore`，不进入 Git），来源与许可详见 [NOTICE](NOTICE) 与下文「图标来源与许可」。
 
-<img src="docs/preview.png" alt="JICON 插件界面预览：左侧为标题、卖点标签与 GitHub 地址，右侧为插件面板实拍" width="100%" />
+<img src="docs/preview.png?v=13" alt="JICON 插件界面预览：左侧为标题、卖点标签与 GitHub 地址，右侧为插件面板实拍" width="100%" />
 
 ---
 
