@@ -467,8 +467,8 @@
 
   function iconStyle(i) {
     if (i.kind === 'custom') return 'custom';
-    if (i.id && i.id.indexOf('ib-') === 0) return 'bold';
-    if (i.id && i.id.indexOf('ia-') === 0) return 'line';
+    if (i.style === 'line' || (i.id && (i.id.indexOf('tb-o-') === 0 || i.id.indexOf('ia-') === 0))) return 'line';
+    if (i.style === 'bold' || (i.id && (i.id.indexOf('tb-f-') === 0 || i.id.indexOf('ib-') === 0))) return 'bold';
     return 'custom';
   }
 
@@ -494,8 +494,8 @@
     var customCount = state.custom.length;
     var styles = [
       { key: 'all', label: '全部风格' },
-      { key: 'line', label: 'Phosphor 线性' },
-      { key: 'bold', label: 'Phosphor 粗体' },
+      { key: 'line', label: '描边（可调粗细）' },
+      { key: 'bold', label: '面性' },
       { key: 'custom', label: customLabelName() + ' ' + customCount }
     ];
     var cats = ['全部'];
