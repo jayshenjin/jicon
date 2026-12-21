@@ -268,7 +268,7 @@
   <label>粗细 <input id="strokeWidth" type="number" min="0.1" max="20" step="0.1" placeholder="默认" title="描边粗细；留空则保持图标原样（仅对描边式 SVG 有效）" style="width:52px" /></label>
   <label>颜色 <button type="button" id="colorBtn" class="color-swatch" title="选择颜色" aria-label="选择颜色"><span id="colorDot"></span></button></label>
   <label title="连续点击多个图标时的摆放方式；切换后从视口中心重新开始">排列 <select id="layout">
-    <option value="row">横向</option><option value="column">竖向</option><option value="stack">重叠</option>
+    <option value="row">横向</option><option value="column">竖向</option>
   </select></label>
   <span class="spacer"></span>
   <button class="btn" id="manageBtn">管理</button>
@@ -495,7 +495,6 @@
   function renderFilters() {
     var customCount = state.custom.length;
     var styles = [
-      { key: 'all', label: '全部风格' },
       { key: 'line', label: '描边（可调粗细）' },
       { key: 'bold', label: '面性' },
       { key: 'custom', label: customLabelName() + ' ' + customCount }
@@ -532,7 +531,12 @@
     html += '</select>';
     $('filters').innerHTML = html;
     Array.prototype.forEach.call($('filters').querySelectorAll('[data-tab]'), function (b) {
-      b.onclick = function () { state.tab = b.getAttribute('data-tab'); render(); };
+      b.onclick = function () {
+        state.tab = b.getAttribute('data-tab');
+        // 点「全部」时回到不按风格筛选（原「全部风格」按钮已移除）
+        if (state.tab === 'all') { state.style = 'all'; state.category = '全部'; }
+        render();
+      };
     });
     Array.prototype.forEach.call($('filters').querySelectorAll('[data-style]'), function (b) {
       b.onclick = function () {
@@ -1138,6 +1142,8 @@
       state.favorites = msg.favorites || [];
       state.recent = msg.recent || [];
       state.settings = msg.settings || state.settings;
+      // 「重叠」选项已移除，历史保存的 stack 值归一为默认横向
+      if (state.settings.layout === 'stack') state.settings.layout = 'row';
       $('size').value = state.settings.size || 24;
       $('strokeWidth').value = state.settings.strokeWidth == null ? '' : state.settings.strokeWidth;
       $('layout').value = state.settings.layout || 'row';

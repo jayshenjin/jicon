@@ -196,6 +196,8 @@ function pushState() {
   state.favorites = (Array.isArray(storedFav) ? storedFav : []).filter(known);
   state.recent = (Array.isArray(storedRecent) ? storedRecent : []).filter(known).slice(0, 12);
   state.settings = Object.assign({}, DEFAULT_SETTINGS, await getStore(SETTINGS_KEY, {}));
+  // 「重叠」选项已移除，历史保存的 stack 值归一为默认横向
+  if (state.settings.layout === 'stack') state.settings.layout = 'row';
   const savedUi = await getStore(UI_SIZE_KEY, null);
   if (savedUi && savedUi.width && savedUi.height) {
     state.uiSize = clampUiSize(savedUi.width, savedUi.height);
