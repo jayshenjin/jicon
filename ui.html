@@ -196,7 +196,13 @@
     width: 100%; max-width: 380px; max-height: 90vh; overflow-y: auto;
     box-shadow: 0 12px 40px rgba(0,0,0,.22); padding: 14px;
   }
-  .modal h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+  .modal h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .clear-all {
+    border: 1px solid var(--border); background: transparent; color: var(--danger);
+    border-radius: 5px; padding: 3px 8px; font-size: 11px; font-weight: 400; cursor: pointer;
+  }
+  .clear-all:hover { border-color: var(--danger); }
+  .clear-all.confirming { background: var(--danger); color: #fff; border-color: var(--danger); }
   .field { margin-bottom: 10px; }
   .field > span { display: block; color: var(--fg-2); font-size: 11px; margin-bottom: 4px; }
   .field input[type=text], .field textarea, .field select {
@@ -303,7 +309,7 @@
 <!-- 管理 -->
 <div class="overlay" id="manageOverlay">
   <div class="modal">
-    <h2>管理我的图标</h2>
+    <h2>管理我的图标 <button type="button" class="clear-all" id="clearAllBtn" title="清空全部自定义图标">一键清空</button></h2>
     <div class="manage-list" id="manageList"></div>
     <div class="modal-actions">
       <button class="btn" id="importBtn">导入 JSON</button>
@@ -484,10 +490,6 @@
     });
     if (state.tab === 'favorites') list = list.filter(function (i) { return state.favorites.indexOf(i.id) !== -1; });
     if (state.tab === 'recent') list = state.recent.map(byId).filter(Boolean);
-    // 分组只管理自定义图标：选中某组时只显示该组图标
-    if (state.group !== '全部') list = list.filter(function (i) {
-      return i.kind === 'custom' && iconGroup(i) === state.group;
-    });
     return list.filter(function (i) { return matches(i, state.query); });
   }
 
@@ -523,16 +525,12 @@
       }
       html += '<button class="chip' + (state.style === s.key ? ' active' : '') + '" data-style="' + s.key + '"' + (s.key === 'custom' ? ' title="双击修改名称"' : '') + '>' + esc(s.label) + '</button>';
     });
-    // 分组行（只管理自定义图标）：全部分组 + 已有分组 + 新建分组
+    // 分组：只保留「新建分组」入口，不再渲染分组筛选按钮
     if (editingGroup) {
-      html += '<span class="filter-sep"></span><span class="group-label">分组</span>';
+      html += '<span class="filter-sep"></span>';
       html += '<input class="chip-edit" id="groupNameInput" type="text" maxlength="20" placeholder="新分组名称" title="回车保存 · Esc 取消" />';
     } else {
-      html += '<span class="filter-sep"></span><span class="group-label">分组</span>';
-      html += '<button class="chip' + (state.group === '全部' ? ' active' : '') + '" data-group="全部">全部分组</button>';
-      state.groups.forEach(function (g) {
-        html += '<button class="chip' + (state.group === g ? ' active' : '') + '" data-group="' + esc(g) + '">' + esc(g) + '</button>';
-      });
+      html += '<span class="filter-sep"></span>';
       html += '<button class="chip add-group" id="newGroupBtn" title="新建一个分组">＋ 新建分组</button>';
     }
     $('filters').innerHTML = html;
@@ -561,12 +559,6 @@
           lastCustomClick = 0;
         }
         state.style = key; state.group = '全部'; render();
-      };
-    });
-    Array.prototype.forEach.call($('filters').querySelectorAll('[data-group]'), function (b) {
-      b.onclick = function () {
-        state.group = b.getAttribute('data-group');
-        state.tab = 'all'; state.style = 'custom'; render();
       };
     });
     var ngBtn = $('newGroupBtn');
@@ -612,8 +604,6 @@
           if (next && state.groups.indexOf(next) === -1) {
             state.groups.push(next);
             parentPost({ type: 'save-groups', groups: state.groups });
-            state.group = next; state.tab = 'all'; state.style = 'custom';
-            render();
             toast('已新建分组「' + next + '」');
             return;
           }
@@ -867,6 +857,32 @@
     $('manageOverlay').classList.add('show');
   }
   $('manageBtn').onclick = openManage;
+  // 一键清空：两段式确认，避免误删（iframe 内不依赖原生 confirm）
+  var clearArmed = false, clearTimer = null;
+  function resetClearBtn() {
+    clearArmed = false;
+    var b = $('clearAllBtn');
+    if (b) { b.classList.remove('confirming'); b.textContent = '一键清空'; }
+    if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
+  }
+  $('clearAllBtn').onclick = function () {
+    var b = $('clearAllBtn');
+    if (!clearArmed) {
+      if (!state.custom.length) { toast('没有可清空的图标'); return; }
+      clearArmed = true;
+      b.classList.add('confirming');
+      b.textContent = '确认清空 ' + state.custom.length + ' 个？';
+      clearTimer = setTimeout(resetClearBtn, 5000);
+      return;
+    }
+    parentPost({ type: 'save-custom', icons: [] });
+    state.custom = [];
+    state.group = '全部';
+    resetClearBtn();
+    openManage();
+    render();
+    toast('已清空全部自定义图标');
+  };
   $('closeManage').onclick = function () { $('manageOverlay').classList.remove('show'); };
   $('manageOverlay').onclick = function (e) { if (e.target === $('manageOverlay')) $('manageOverlay').classList.remove('show'); };
   $('exportBtn').onclick = function () {
