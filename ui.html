@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>My Icon</title>
+<title>JICON</title>
 <style>
   :root {
     --bg: var(--figma-color-bg, #ffffff);
@@ -246,7 +246,7 @@
 <div class="header">
   <div class="title-row">
     <div class="logo">图</div>
-    <h1>My Icon</h1>
+    <h1>JICON</h1>
     <span class="count" id="count"></span>
   </div>
   <div class="search-wrap">
@@ -761,10 +761,10 @@
   $('closeManage').onclick = function () { $('manageOverlay').classList.remove('show'); };
   $('manageOverlay').onclick = function (e) { if (e.target === $('manageOverlay')) $('manageOverlay').classList.remove('show'); };
   $('exportBtn').onclick = function () {
-    var data = JSON.stringify({ name: 'My Icon', icons: state.custom }, null, 2);
+    var data = JSON.stringify({ name: 'JICON', icons: state.custom }, null, 2);
     var blob = new Blob([data], { type: 'application/json' });
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'my-icons.json'; a.click();
+    a.href = URL.createObjectURL(blob); a.download = 'jicon-icons.json'; a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     toast('已导出自定义图标');
   };

@@ -1,4 +1,4 @@
-/* My Icon · Figma 插件主线程（模板） */
+/* JICON · Figma 插件主线程（模板） */
 /* eslint-disable no-undef */
 
 // ⚠️ 这是模板文件，不要直接把它当成插件入口。
@@ -31,7 +31,7 @@ const state = {
   uiSize: Object.assign({}, DEFAULT_UI_SIZE)
 };
 
-figma.showUI(__html__, { width: DEFAULT_UI_SIZE.width, height: DEFAULT_UI_SIZE.height, title: 'My Icon' });
+figma.showUI(__html__, { width: DEFAULT_UI_SIZE.width, height: DEFAULT_UI_SIZE.height, title: 'JICON' });
 
 function clampUiSize(w, h) {
   const cw = Math.min(1400, Math.max(280, Math.round(Number(w) || DEFAULT_UI_SIZE.width)));

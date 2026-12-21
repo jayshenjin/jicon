@@ -1,6 +1,6 @@
-# My Icon · Figma 图标库插件
+# JICON · Figma 图标库插件
 
-<img src="icon.png" width="96" alt="My Icon" align="right" />
+<img src="icon.png" width="96" alt="JICON" align="right" />
 
 一个**界面中文、纯离线、可自己扩展**的 Figma / FigJam 图标库插件框架：点一下图标就把 SVG 作为矢量图层插入画布，支持搜索、分类、收藏、最近使用、自定义添加图标、双击改名、自定义取色器和可拖拽调整的面板尺寸。
 
@@ -32,8 +32,8 @@
 
 ```bash
 # 1. 克隆仓库
-git clone https://github.com/jayshenjin/my-icon.git
-cd my-icon
+git clone https://github.com/jayshenjin/jicon.git
+cd jicon
 
 # 2. 本地生成图标数据与 code.js（首次会下载 iconsax-react@0.0.8 到 .cache/）
 npm run build
@@ -47,7 +47,7 @@ npm run build
 ```
 
 3. 打开 Figma 桌面端 → 顶部菜单 **Plugins → Development → Import plugin from manifest…** → 选择本目录的 `manifest.json`。
-4. 之后从 **Plugins → Development → My Icon** 启动。
+4. 之后从 **Plugins → Development → JICON** 启动。
 
 > `code.js` 与 `icons.json` 都在 `.gitignore` 里，属于本地产物，不会、也不应该提交到仓库。
 
@@ -65,7 +65,7 @@ npm run build
 ## 目录结构
 
 ```
-my-icon/
+jicon/
 ├── manifest.json            # Figma 插件声明（main 指向构建生成的 code.js）
 ├── ui.html                  # 插件界面：搜索、筛选、收藏、添加、管理、设置
 ├── src/
