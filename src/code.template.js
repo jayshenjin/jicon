@@ -89,15 +89,41 @@ function stripAttr(attrs, name) {
     .replace(new RegExp("\\b" + name + "\\s*=\\s*'[^']*'", 'g'), '');
 }
 
+// 把 SVG 片段里的颜色统一改成 color：覆盖 currentColor、硬编码的
+// fill/stroke 属性和 style 内联样式，同时保留 none / transparent / url(#渐变)。
+function recolorSvgPart(s, color) {
+  if (!s) return '';
+  let out = String(s);
+  out = out.replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi, function (m, q, css) {
+    const css2 = css.replace(/\b(fill|stroke)\s*:\s*([^;]+)/gi, function (m2, prop, val) {
+      const v = String(val).trim();
+      if (/^(none|transparent|url\()/i.test(v)) return prop + ':' + val;
+      return prop + ':' + color;
+    });
+    return 'style=' + q + css2 + q;
+  });
+  out = out.replace(/\b(fill|stroke)\s*=\s*(["'])([\s\S]*?)\2/gi, function (m, prop, q, val) {
+    const v = String(val).trim();
+    if (/^(none|transparent|url\()/i.test(v)) return m;
+    return prop + '=' + q + color + q;
+  });
+  out = out.replace(/currentColor/gi, color);
+  return out;
+}
+
 function buildSvg(icon, settings) {
   const size = Math.max(1, Number(settings.size) || 24);
 
   if (icon.kind === 'custom' && icon.attrs) {
     let attrs = stripAttr(stripAttr(icon.attrs, 'width'), 'height');
     attrs = attrs.replace(/\bon\w+\s*=\s*"[^"]*"/gi, '').replace(/\bon\w+\s*=\s*'[^']*'/gi, '');
-    if (settings.color) attrs = attrs.replace(/currentColor/g, settings.color);
     if (!/viewBox/i.test(attrs)) attrs += ' viewBox="0 0 24 24"';
-    return '<svg ' + attrs + ' width="' + size + '" height="' + size + '">' + (icon.body || '') + '</svg>';
+    const color = settings.color || '#000000';
+    attrs = recolorSvgPart(attrs, color);
+    const body = recolorSvgPart(icon.body || '', color);
+    if (!/\bcolor\s*=/.test(attrs)) attrs += ' color="' + color + '"';
+    if (!/\b(fill|stroke)\s*=/.test(attrs)) attrs += ' fill="' + color + '"';
+    return '<svg ' + attrs + ' width="' + size + '" height="' + size + '">' + body + '</svg>';
   }
 
   const color = settings.color || '#000000';
