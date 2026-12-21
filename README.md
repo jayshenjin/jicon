@@ -7,6 +7,8 @@
 > **本仓库只包含框架代码，不包含任何第三方图标素材。**  
 > 运行 `npm run build` 后，脚本会在**你自己的电脑上**从 npm 下载 `iconsax-react` 并提取 Linear（线性）与 Bold（粗体）两种风格共 **1986 个**图标（993 + 993），生成供 Figma 加载的 `code.js`。图标数据只留在本地，不会进入 Git。
 
+<img src="docs/preview.png" alt="JICON 插件界面预览：左侧为标题、卖点标签与 GitHub 地址，右侧为插件面板实拍" width="100%" />
+
 ---
 
 ## 功能
@@ -73,6 +75,9 @@ jicon/
 ├── scripts/
 │   └── build-icons.js       # 构建脚本：本地提取图标 → icons.json → 注入模板生成 code.js
 ├── icon.png                 # 插件图标 128×128 PNG（发布到 Community 时在发布对话框上传）
+├── docs/
+│   ├── preview.png          # README 展示图（1800×1350）
+│   └── social-preview.png   # GitHub 社交分享预览图（1280×640，在仓库 Settings → Social preview 上传）
 ├── package.json
 ├── LICENSE                  # MIT（仅覆盖本仓库代码）
 ├── NOTICE                   # 第三方图标来源与许可声明
