@@ -68,12 +68,8 @@
   }
   .chip-edit::placeholder { color: var(--fg-2); }
   .filter-sep { flex-basis: 100%; height: 0; }
-  .cat-select {
-    flex: 1; min-width: 0; height: 28px; padding: 0 8px;
-    background: var(--bg-2); color: var(--fg); border: 1px solid var(--border);
-    border-radius: 6px; font-size: 11px; outline: none; cursor: pointer;
-  }
-  .cat-select:focus { border-color: var(--brand); }
+  .group-label { color: var(--fg-2); font-size: 11px; margin-right: 2px; white-space: nowrap; }
+  .chip.add-group { border-style: dashed; color: var(--brand); }
 
   .content { flex: 1; overflow-y: auto; padding: 10px 12px; }
   .section-label {
@@ -286,7 +282,7 @@
     </div>
     <div class="row">
       <div class="field"><span>名称</span><input id="iconName" type="text" placeholder="例如：返回" /></div>
-      <div class="field"><span>分类</span><input id="iconCategory" type="text" placeholder="我的图标" /></div>
+      <div class="field"><span>分组</span><input id="iconCategory" type="text" list="groupOptions" placeholder="选择或输入新分组" /><datalist id="groupOptions"></datalist></div>
     </div>
     <div class="field">
       <span>标签（英文逗号分隔）</span>
@@ -342,9 +338,9 @@
   'use strict';
 
   var state = {
-    seed: [], custom: [], customLabel: '', favorites: [], recent: [],
+    seed: [], custom: [], customLabel: '', favorites: [], recent: [], groups: [],
     settings: { size: 24, color: '#000000', strokeWidth: null, layout: 'row' },
-    category: '全部', tab: 'all', style: 'all', query: ''
+    group: '全部', tab: 'all', style: 'all', query: ''
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -354,7 +350,8 @@
   function stateSig() {
     return state.seed.length + '|' +
       state.custom.map(function (i) { return i.id + '~' + i.name + '~' + (i.category || ''); }).join(',') + '|' +
-      state.favorites.join(',') + '|' + state.recent.join(',') + '|' + state.customLabel;
+      state.favorites.join(',') + '|' + state.recent.join(',') + '|' + state.customLabel + '|' +
+      state.groups.join(',');
   }
 
   function esc(s) {
@@ -474,6 +471,12 @@
     return 'custom';
   }
 
+  // 自定义图标的分组名：优先 group 字段，兼容历史 category 字段；空则归入「我的图标」
+  function iconGroup(i) {
+    var g = String((i && (i.group || i.category)) || '').trim();
+    return g || '我的图标';
+  }
+
   function currentList() {
     var list = allIcons();
     if (state.style !== 'all') list = list.filter(function (i) {
@@ -481,12 +484,16 @@
     });
     if (state.tab === 'favorites') list = list.filter(function (i) { return state.favorites.indexOf(i.id) !== -1; });
     if (state.tab === 'recent') list = state.recent.map(byId).filter(Boolean);
-    if (state.category !== '全部') list = list.filter(function (i) { return (i.category || '未分类') === state.category; });
+    // 分组只管理自定义图标：选中某组时只显示该组图标
+    if (state.group !== '全部') list = list.filter(function (i) {
+      return i.kind === 'custom' && iconGroup(i) === state.group;
+    });
     return list.filter(function (i) { return matches(i, state.query); });
   }
 
   // 「自定义添加」标签的自定义名称：双击标签内联改名，空则恢复默认名
   var editingLabel = false;
+  var editingGroup = false;
   var lastCustomClick = 0;
   function customLabelName() {
     return String(state.customLabel || '').trim() || '自定义添加';
@@ -499,14 +506,6 @@
       { key: 'bold', label: '面性' },
       { key: 'custom', label: customLabelName() + ' ' + customCount }
     ];
-    var cats = ['全部'];
-    allIcons().forEach(function (i) {
-      var allowed = state.style === 'all' || iconStyle(i) === state.style;
-      if (!allowed) return;
-      var c = i.category || '未分类';
-      if (cats.indexOf(c) === -1) cats.push(c);
-    });
-    if (cats.indexOf(state.category) === -1) state.category = '全部';
     var tabs = [
       { key: 'all', label: '全部 ' + allIcons().length },
       { key: 'favorites', label: '★ 收藏 ' + state.favorites.length },
@@ -524,17 +523,24 @@
       }
       html += '<button class="chip' + (state.style === s.key ? ' active' : '') + '" data-style="' + s.key + '"' + (s.key === 'custom' ? ' title="双击修改名称"' : '') + '>' + esc(s.label) + '</button>';
     });
-    html += '<select class="cat-select" id="catSelect" aria-label="按分类筛选">';
-    cats.forEach(function (c) {
-      html += '<option value="' + esc(c) + '"' + (state.category === c ? ' selected' : '') + '>' + esc(c === '全部' ? '全部分类' : c) + '</option>';
-    });
-    html += '</select>';
+    // 分组行（只管理自定义图标）：全部分组 + 已有分组 + 新建分组
+    if (editingGroup) {
+      html += '<span class="filter-sep"></span><span class="group-label">分组</span>';
+      html += '<input class="chip-edit" id="groupNameInput" type="text" maxlength="20" placeholder="新分组名称" title="回车保存 · Esc 取消" />';
+    } else {
+      html += '<span class="filter-sep"></span><span class="group-label">分组</span>';
+      html += '<button class="chip' + (state.group === '全部' ? ' active' : '') + '" data-group="全部">全部分组</button>';
+      state.groups.forEach(function (g) {
+        html += '<button class="chip' + (state.group === g ? ' active' : '') + '" data-group="' + esc(g) + '">' + esc(g) + '</button>';
+      });
+      html += '<button class="chip add-group" id="newGroupBtn" title="新建一个分组">＋ 新建分组</button>';
+    }
     $('filters').innerHTML = html;
     Array.prototype.forEach.call($('filters').querySelectorAll('[data-tab]'), function (b) {
       b.onclick = function () {
         state.tab = b.getAttribute('data-tab');
-        // 点「全部」时回到不按风格筛选（原「全部风格」按钮已移除）
-        if (state.tab === 'all') { state.style = 'all'; state.category = '全部'; }
+        // 点「全部」时回到不按风格、不按分组筛选
+        if (state.tab === 'all') { state.style = 'all'; state.group = '全部'; }
         render();
       };
     });
@@ -554,11 +560,17 @@
         } else {
           lastCustomClick = 0;
         }
-        state.style = key; state.category = '全部'; render();
+        state.style = key; state.group = '全部'; render();
       };
     });
-    var sel = $('catSelect');
-    if (sel) sel.onchange = function () { state.category = sel.value; render(); };
+    Array.prototype.forEach.call($('filters').querySelectorAll('[data-group]'), function (b) {
+      b.onclick = function () {
+        state.group = b.getAttribute('data-group');
+        state.tab = 'all'; state.style = 'custom'; render();
+      };
+    });
+    var ngBtn = $('newGroupBtn');
+    if (ngBtn) ngBtn.onclick = function () { editingGroup = true; renderFilters(); };
 
     var editInput = $('customLabelInput');
     if (editInput) {
@@ -585,6 +597,35 @@
       };
       editInput.onblur = function () { finishEdit(true); };
       editInput.onclick = function (e) { e.stopPropagation(); };
+    }
+
+    var groupInput = $('groupNameInput');
+    if (groupInput) {
+      groupInput.focus();
+      var gFinished = false;
+      var finishGroup = function (commit) {
+        if (gFinished) return;
+        gFinished = true;
+        editingGroup = false;
+        if (commit) {
+          var next = String(groupInput.value || '').trim().slice(0, 20);
+          if (next && state.groups.indexOf(next) === -1) {
+            state.groups.push(next);
+            parentPost({ type: 'save-groups', groups: state.groups });
+            state.group = next; state.tab = 'all'; state.style = 'custom';
+            render();
+            toast('已新建分组「' + next + '」');
+            return;
+          }
+        }
+        renderFilters();
+      };
+      groupInput.onkeydown = function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finishGroup(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishGroup(false); }
+      };
+      groupInput.onblur = function () { finishGroup(true); };
+      groupInput.onclick = function (e) { e.stopPropagation(); };
     }
   }
 
@@ -738,11 +779,23 @@
   function openAdd() {
     pendingCustom = []; renderPending();
     $('svgInput').value = ''; $('iconName').value = ''; $('iconTags').value = '';
-    $('iconCategory').placeholder = '我的图标';
+    $('iconCategory').placeholder = '选择或输入新分组';
+    $('groupOptions').innerHTML = state.groups.map(function (g) {
+      return '<option value="' + esc(g) + '"></option>';
+    }).join('');
     $('addOverlay').classList.add('show');
     setTimeout(function () { $('svgInput').focus(); }, 30);
   }
   function closeAdd() { $('addOverlay').classList.remove('show'); }
+  // 从「分组」输入框读取分组名；新分组自动登记并持久化
+  function inputGroup() {
+    var g = String($('iconCategory').value || '').trim() || '我的图标';
+    if (state.groups.indexOf(g) === -1) {
+      state.groups.push(g);
+      parentPost({ type: 'save-groups', groups: state.groups });
+    }
+    return g;
+  }
 
   $('addBtn').onclick = openAdd;
   $('cancelAdd').onclick = closeAdd;
@@ -750,7 +803,7 @@
   $('drop').onclick = function () { $('fileInput').click(); };
   $('fileInput').onchange = function (e) {
     var files = e.target.files;
-    var category = $('iconCategory').value.trim() || '我的图标';
+    var category = inputGroup();
     var tags = $('iconTags').value.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean);
     Array.prototype.forEach.call(files, function (file) {
       var reader = new FileReader();
@@ -759,7 +812,7 @@
         if (!parsed) { toast('无法解析：' + file.name); return; }
         pendingCustom.push({
           id: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-          name: file.name.replace(/\.svg$/i, ''), category: category, tags: tags.slice(),
+          name: file.name.replace(/\.svg$/i, ''), category: category, group: category, tags: tags.slice(),
           kind: 'custom', attrs: parsed.attrs, body: parsed.body
         });
         renderPending();
@@ -778,7 +831,8 @@
       pendingCustom.push({
         id: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
         name: name,
-        category: $('iconCategory').value.trim() || '我的图标',
+        category: inputGroup(),
+        group: String($('iconCategory').value || '').trim() || '我的图标',
         tags: $('iconTags').value.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean),
         kind: 'custom', attrs: parsed.attrs, body: parsed.body
       });
@@ -816,7 +870,7 @@
   $('closeManage').onclick = function () { $('manageOverlay').classList.remove('show'); };
   $('manageOverlay').onclick = function (e) { if (e.target === $('manageOverlay')) $('manageOverlay').classList.remove('show'); };
   $('exportBtn').onclick = function () {
-    var data = JSON.stringify({ name: 'JICON', icons: state.custom }, null, 2);
+    var data = JSON.stringify({ name: 'JICON', icons: state.custom, groups: state.groups }, null, 2);
     var blob = new Blob([data], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'jicon-icons.json'; a.click();
@@ -853,6 +907,18 @@
         }
       });
       var merged = Object.keys(map).map(function (k) { return map[k]; });
+      // 合并备份中的分组列表 + 图标自带的分组名
+      if (Array.isArray(parsed.groups)) {
+        parsed.groups.forEach(function (g) {
+          g = String(g || '').trim();
+          if (g && state.groups.indexOf(g) === -1) state.groups.push(g);
+        });
+      }
+      merged.forEach(function (i) {
+        var g = iconGroup(i);
+        if (g && state.groups.indexOf(g) === -1) state.groups.push(g);
+      });
+      parentPost({ type: 'save-groups', groups: state.groups });
       parentPost({ type: 'save-custom', icons: merged });
       state.custom = merged;
       openManage();
@@ -1141,6 +1207,12 @@
       if (typeof msg.customLabel === 'string') state.customLabel = msg.customLabel;
       state.favorites = msg.favorites || [];
       state.recent = msg.recent || [];
+      state.groups = Array.isArray(msg.groups) ? msg.groups.slice() : [];
+      // 历史图标只有 category 没有 group：补登记分组，保证分组筛选可用
+      state.custom.forEach(function (i) {
+        var g = iconGroup(i);
+        if (g && state.groups.indexOf(g) === -1) state.groups.push(g);
+      });
       state.settings = msg.settings || state.settings;
       // 「重叠」选项已移除，历史保存的 stack 值归一为默认横向
       if (state.settings.layout === 'stack') state.settings.layout = 'row';
@@ -1152,6 +1224,9 @@
       // 只有图标 / 收藏 / 最近使用 / 标签名变化时才重建列表；仅设置变化时只刷新预览颜色，避免列表跳回顶部
       if (stateSig() === prevSig) { refreshVisibleColors(); return; }
       render();
+    } else if (msg.type === 'groups') {
+      state.groups = Array.isArray(msg.groups) ? msg.groups.slice() : [];
+      renderFilters();
     } else if (msg.type === 'favorites') {
       state.favorites = msg.favorites || [];
       render();

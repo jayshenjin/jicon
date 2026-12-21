@@ -20,6 +20,7 @@ const SEED_ICONS = /*__SEED_ICONS__*/[];
 // ===================== 存储键 =====================
 const CUSTOM_KEY = 'myicons.custom.v1';
 const CUSTOM_LABEL_KEY = 'myicons.customLabel.v1';
+const GROUPS_KEY = 'myicons.groups.v1';
 const SETTINGS_KEY = 'myicons.settings.v1';
 const FAV_KEY = 'myicons.favorites.v1';
 const RECENT_KEY = 'myicons.recent.v1';
@@ -31,6 +32,7 @@ const DEFAULT_UI_SIZE = { width: 380, height: 600 };
 const state = {
   custom: [],
   customLabel: '',
+  groups: [],
   favorites: [],
   recent: [],
   settings: Object.assign({}, DEFAULT_SETTINGS),
@@ -46,6 +48,7 @@ function clampUiSize(w, h) {
 }
 
 const DOC_CUSTOM_KEY = 'myicons:custom:v1';
+const DOC_GROUPS_KEY = 'myicons:groups:v1';
 
 async function getStore(key, fallback) {
   try {
@@ -72,6 +75,25 @@ function writeDocCustom(list) {
   try {
     if (Array.isArray(list) && list.length) figma.root.setPluginData(DOC_CUSTOM_KEY, JSON.stringify(list));
     else figma.root.setPluginData(DOC_CUSTOM_KEY, '');
+  } catch (e) {}
+}
+
+// 分组列表的文档级兜底（换插件 ID 时 clientStorage 隔离，文档数据可恢复）
+function readDocGroups() {
+  try {
+    const raw = figma.root.getPluginData(DOC_GROUPS_KEY);
+    if (!raw) return null;
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeDocGroups(list) {
+  try {
+    if (Array.isArray(list) && list.length) figma.root.setPluginData(DOC_GROUPS_KEY, JSON.stringify(list));
+    else figma.root.setPluginData(DOC_GROUPS_KEY, '');
   } catch (e) {}
 }
 
@@ -165,6 +187,7 @@ function pushState() {
     icons: SEED_ICONS,
     custom: state.custom,
     customLabel: state.customLabel,
+    groups: state.groups,
     favorites: state.favorites,
     recent: state.recent,
     settings: state.settings,
@@ -183,6 +206,25 @@ function pushState() {
     }
   }
   state.custom = Array.isArray(savedCustom) ? savedCustom : [];
+  let savedGroups = await getStore(GROUPS_KEY, null);
+  if (!Array.isArray(savedGroups)) {
+    const docGroups = readDocGroups();
+    if (docGroups) {
+      savedGroups = docGroups;
+      try { await figma.clientStorage.setAsync(GROUPS_KEY, docGroups); } catch (e) {}
+    }
+  }
+  // 分组列表：已存的值 + 自定义图标里出现的分组，去重
+  const groupSet = new Set();
+  (Array.isArray(savedGroups) ? savedGroups : []).forEach(g => {
+    const s = String(g == null ? '' : g).trim();
+    if (s) groupSet.add(s);
+  });
+  state.custom.forEach(i => {
+    const s = String((i && (i.group || i.category)) || '').trim();
+    if (s) groupSet.add(s);
+  });
+  state.groups = Array.from(groupSet);
   const savedLabel = await getStore(CUSTOM_LABEL_KEY, '');
   state.customLabel = typeof savedLabel === 'string' ? savedLabel.slice(0, 24) : '';
   const storedFav = await getStore(FAV_KEY, []);
@@ -330,6 +372,24 @@ figma.ui.onmessage = async function (msg) {
     return;
   }
 
+  if (msg.type === 'save-groups') {
+    const arr = Array.isArray(msg.groups) ? msg.groups : [];
+    const set = new Set();
+    arr.forEach(g => {
+      const s = String(g == null ? '' : g).trim().slice(0, 20);
+      if (s) set.add(s);
+    });
+    state.custom.forEach(i => {
+      const s = String((i && (i.group || i.category)) || '').trim();
+      if (s) set.add(s);
+    });
+    state.groups = Array.from(set);
+    await setStore(GROUPS_KEY, state.groups);
+    writeDocGroups(state.groups);
+    figma.ui.postMessage({ type: 'groups', groups: state.groups });
+    return;
+  }
+
   if (msg.type === 'toggle-favorite') {
     const id = msg.id;
     const set = new Set(state.favorites);
@@ -343,7 +403,7 @@ figma.ui.onmessage = async function (msg) {
   if (msg.type === 'save-settings') {
     state.settings = Object.assign({}, state.settings, msg.settings || {});
     await setStore(SETTINGS_KEY, state.settings);
-    figma.ui.postMessage({ type: 'state', icons: SEED_ICONS, custom: state.custom, customLabel: state.customLabel, favorites: state.favorites, recent: state.recent, settings: state.settings });
+    figma.ui.postMessage({ type: 'state', icons: SEED_ICONS, custom: state.custom, customLabel: state.customLabel, groups: state.groups, favorites: state.favorites, recent: state.recent, settings: state.settings });
     return;
   }
 
