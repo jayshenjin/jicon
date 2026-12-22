@@ -292,6 +292,11 @@
     border: 0; background: transparent; color: var(--brand); cursor: pointer; font-size: 10px; padding: 0;
   }
   .empty.manage-empty { min-height: 0; padding: 16px 10px; }
+  .modal h2 > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clear-all { flex: none; }
+  .manage-more { border-top: 1px dashed var(--border); padding: 7px 8px; text-align: center; }
+  .manage-more button { border: 0; background: transparent; color: var(--brand); font-size: 11px; cursor: pointer; }
+  .manage-note { padding: 6px 10px; color: var(--fg-2); font-size: 10px; border-top: 1px dashed var(--border); }
   .toast {
     position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%) translateY(8px);
     background: var(--fg); color: var(--bg); padding: 7px 12px; border-radius: 6px;
@@ -377,7 +382,7 @@
 <!-- 管理 -->
 <div class="overlay" id="manageOverlay">
   <div class="modal">
-    <h2>管理我的图标 <button type="button" class="clear-all" id="clearAllBtn" title="清空全部自定义图标">一键清空</button></h2>
+    <h2><span id="manageTitle">管理</span><button type="button" class="clear-all" id="clearAllBtn" title="清空当前列表里的自定义图标（内置图标不受影响）">一键清空</button></h2>
     <div class="manage-list" id="manageList"></div>
     <div class="modal-actions">
       <button class="btn" id="importBtn">导入 JSON</button>
@@ -1135,23 +1140,61 @@
     openManage();
   }
 
+  var MANAGE_PAGE = 120;
+  var manageShown = MANAGE_PAGE;
+
+  // 管理面板跟随当前筛选：全部/描边/面性/我的图标/分组/分类/收藏/最近使用
+  function manageTitle() {
+    var t = '管理';
+    var cat = state.category || '';
+    if (cat) {
+      t += cat.charAt(0) === 'g' ? ' · 分组「' + cat.slice(2) + '」' : ' · 分类「' + cat.slice(2) + '」';
+    } else if (state.tab === 'favorites') t += ' · 收藏';
+    else if (state.tab === 'recent') t += ' · 最近使用';
+    else if (state.style === 'line') t += ' · ' + styleLabelName('line');
+    else if (state.style === 'bold') t += ' · ' + styleLabelName('bold');
+    else if (state.style === 'custom') t += ' · ' + customLabelName();
+    else t += ' · 全部图标';
+    return t;
+  }
+
   function openManage() {
     var list = $('manageList');
+    var all = currentList();
+    var wasOpen = $('manageOverlay').classList.contains('show');
+    if (!wasOpen) manageShown = MANAGE_PAGE;
+    $('manageTitle').textContent = manageTitle() + '（' + all.length + '）';
     var html = '';
-    if (!state.custom.length) {
-      html += '<div class="empty manage-empty">还没有自定义图标</div>';
+    if (!all.length) {
+      html += '<div class="empty manage-empty">' + (state.query ? '没有匹配的图标' : '当前列表还没有图标') + '</div>';
     } else {
-      html += state.custom.map(function (i) {
-        var sc = customScope(i);
-        var opts = [['mine', customLabelName()], ['line', styleLabelName('line')], ['bold', styleLabelName('bold')]]
-          .map(function (o) {
-            return '<option value="' + o[0] + '"' + (sc === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
-          }).join('');
-        return '<div class="manage-item">' + previewSvg(i, 18) +
-          '<span class="m-name">' + esc(i.name) + '</span>' +
-          '<select class="m-scope" data-scope-set="' + esc(i.id) + '" title="同时放进哪个分组">' + opts + '</select>' +
-          '<button data-del="' + esc(i.id) + '">删除</button></div>';
-      }).join('');
+      var slice = all.slice(0, manageShown);
+      var hasBuiltin = false;
+      slice.forEach(function (i) {
+        if (i.kind === 'custom') {
+          var sc = customScope(i);
+          var opts = [['mine', customLabelName()], ['line', styleLabelName('line')], ['bold', styleLabelName('bold')]]
+            .map(function (o) {
+              return '<option value="' + o[0] + '"' + (sc === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+            }).join('');
+          html += '<div class="manage-item">' + previewSvg(i, 18) +
+            '<span class="m-name">' + esc(i.name) + '</span>' +
+            '<select class="m-scope" data-scope-set="' + esc(i.id) + '" title="同时放进哪个分组">' + opts + '</select>' +
+            '<button data-del="' + esc(i.id) + '">删除</button></div>';
+        } else {
+          hasBuiltin = true;
+          html += '<div class="manage-item">' + previewSvg(i, 18) +
+            '<span class="m-name">' + esc(i.name) + '</span>' +
+            '<span class="m-tag">内置</span>' +
+            '<button data-hide2="' + esc(i.id) + '">删除</button></div>';
+        }
+      });
+      if (all.length > slice.length) {
+        html += '<div class="manage-more"><button id="manageMoreBtn">显示更多（还有 ' + (all.length - slice.length) + ' 个）</button></div>';
+      }
+      if (hasBuiltin) {
+        html += '<div class="manage-note">删除内置图标只是从图标库隐藏，可在下方恢复</div>';
+      }
     }
     if (state.hidden.length) {
       html += '<div class="manage-sec"><span>已删除的内置图标 ' + state.hidden.length + '</span><button id="restoreAllBtn">全部恢复</button></div>';
@@ -1169,9 +1212,12 @@
         var id = b.getAttribute('data-del');
         state.custom = state.custom.filter(function (i) { return i.id !== id; });
         parentPost({ type: 'save-custom', icons: state.custom });
-        openManage();
         render();
+        openManage();
       };
+    });
+    Array.prototype.forEach.call(list.querySelectorAll('[data-hide2]'), function (b) {
+      b.onclick = function () { hideBuiltin(b.getAttribute('data-hide2')); };
     });
     Array.prototype.forEach.call(list.querySelectorAll('[data-scope-set]'), function (sel) {
       sel.onchange = function () {
@@ -1179,6 +1225,7 @@
         state.custom.forEach(function (i) { if (i.id === id) i.scope = sel.value; });
         parentPost({ type: 'save-custom', icons: state.custom });
         render();
+        openManage();
       };
     });
     Array.prototype.forEach.call(list.querySelectorAll('[data-restore]'), function (b) {
@@ -1186,6 +1233,8 @@
     });
     var ra = $('restoreAllBtn');
     if (ra) ra.onclick = restoreAllBuiltin;
+    var mb = $('manageMoreBtn');
+    if (mb) mb.onclick = function () { manageShown += MANAGE_PAGE * 2; openManage(); };
     $('manageOverlay').classList.add('show');
   }
   $('manageBtn').onclick = openManage;
@@ -1197,23 +1246,30 @@
     if (b) { b.classList.remove('confirming'); b.textContent = '一键清空'; }
     if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
   }
+  function currentCustomIds() {
+    return currentList().filter(function (i) { return i.kind === 'custom'; })
+      .map(function (i) { return i.id; });
+  }
   $('clearAllBtn').onclick = function () {
     var b = $('clearAllBtn');
     if (!clearArmed) {
-      if (!state.custom.length) { toast('没有可清空的图标'); return; }
+      var ids = currentCustomIds();
+      if (!ids.length) { toast('当前列表里没有可清空的自定义图标'); return; }
       clearArmed = true;
       b.classList.add('confirming');
-      b.textContent = '确认清空 ' + state.custom.length + ' 个？';
+      b.textContent = '确认清空 ' + ids.length + ' 个？';
       clearTimer = setTimeout(resetClearBtn, 5000);
       return;
     }
-    parentPost({ type: 'save-custom', icons: [] });
-    state.custom = [];
-    state.category = '';
+    var ids2 = currentCustomIds();
+    var set = {};
+    ids2.forEach(function (id) { set[id] = true; });
+    state.custom = state.custom.filter(function (i) { return !set[i.id]; });
+    parentPost({ type: 'save-custom', icons: state.custom });
     resetClearBtn();
-    openManage();
     render();
-    toast('已清空全部自定义图标');
+    openManage();
+    toast(ids2.length ? '已清空 ' + ids2.length + ' 个自定义图标' : '没有可清空的图标');
   };
   $('closeManage').onclick = function () { $('manageOverlay').classList.remove('show'); };
   $('manageOverlay').onclick = function (e) { if (e.target === $('manageOverlay')) $('manageOverlay').classList.remove('show'); };
