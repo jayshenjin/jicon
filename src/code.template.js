@@ -20,6 +20,8 @@ const SEED_ICONS = /*__SEED_ICONS__*/[];
 // ===================== 存储键 =====================
 const CUSTOM_KEY = 'myicons.custom.v1';
 const CUSTOM_LABEL_KEY = 'myicons.customLabel.v1';
+const STYLE_LABELS_KEY = 'myicons.styleLabels.v1';
+const HIDDEN_KEY = 'myicons.hidden.v1';
 const GROUPS_KEY = 'myicons.groups.v1';
 const SETTINGS_KEY = 'myicons.settings.v1';
 const FAV_KEY = 'myicons.favorites.v1';
@@ -32,6 +34,8 @@ const DEFAULT_UI_SIZE = { width: 380, height: 600 };
 const state = {
   custom: [],
   customLabel: '',
+  styleLabels: { line: '', bold: '' },
+  hidden: [],
   groups: [],
   favorites: [],
   recent: [],
@@ -49,6 +53,8 @@ function clampUiSize(w, h) {
 
 const DOC_CUSTOM_KEY = 'myicons:custom:v1';
 const DOC_GROUPS_KEY = 'myicons:groups:v1';
+const DOC_STYLE_LABELS_KEY = 'myicons:styleLabels:v1';
+const DOC_HIDDEN_KEY = 'myicons:hidden:v1';
 
 async function getStore(key, fallback) {
   try {
@@ -94,6 +100,22 @@ function writeDocGroups(list) {
   try {
     if (Array.isArray(list) && list.length) figma.root.setPluginData(DOC_GROUPS_KEY, JSON.stringify(list));
     else figma.root.setPluginData(DOC_GROUPS_KEY, '');
+  } catch (e) {}
+}
+
+function readDocJson(key) {
+  try {
+    const raw = figma.root.getPluginData(key);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeDocJson(key, value) {
+  try {
+    figma.root.setPluginData(key, value == null ? '' : JSON.stringify(value));
   } catch (e) {}
 }
 
@@ -187,6 +209,8 @@ function pushState() {
     icons: SEED_ICONS,
     custom: state.custom,
     customLabel: state.customLabel,
+    styleLabels: state.styleLabels,
+    hidden: state.hidden,
     groups: state.groups,
     favorites: state.favorites,
     recent: state.recent,
@@ -227,10 +251,37 @@ function pushState() {
   state.groups = Array.from(groupSet);
   const savedLabel = await getStore(CUSTOM_LABEL_KEY, '');
   state.customLabel = typeof savedLabel === 'string' ? savedLabel.slice(0, 24) : '';
+  // 描边 / 面性 的自定义名称（空字符串表示用默认名）
+  let savedStyleLabels = await getStore(STYLE_LABELS_KEY, null);
+  if (!savedStyleLabels || typeof savedStyleLabels !== 'object') {
+    const docLabels = readDocJson(DOC_STYLE_LABELS_KEY);
+    if (docLabels && typeof docLabels === 'object') {
+      savedStyleLabels = docLabels;
+      try { await figma.clientStorage.setAsync(STYLE_LABELS_KEY, docLabels); } catch (e) {}
+    }
+  }
+  state.styleLabels = {
+    line: String(savedStyleLabels && savedStyleLabels.line || '').trim().slice(0, 20),
+    bold: String(savedStyleLabels && savedStyleLabels.bold || '').trim().slice(0, 20)
+  };
+  // 用户删除（隐藏）的内置图标 id 列表
+  let savedHidden = await getStore(HIDDEN_KEY, null);
+  if (!Array.isArray(savedHidden)) {
+    const docHidden = readDocJson(DOC_HIDDEN_KEY);
+    if (Array.isArray(docHidden)) {
+      savedHidden = docHidden;
+      try { await figma.clientStorage.setAsync(HIDDEN_KEY, docHidden); } catch (e) {}
+    }
+  }
+  const seedIds = new Set(SEED_ICONS.map(i => i.id));
+  const hiddenSet = new Set();
+  (Array.isArray(savedHidden) ? savedHidden : []).forEach(id => { if (seedIds.has(id)) hiddenSet.add(id); });
+  state.hidden = Array.from(hiddenSet);
   const storedFav = await getStore(FAV_KEY, []);
   const storedRecent = await getStore(RECENT_KEY, []);
-  // 过滤掉当前图标库里已不存在的 id（例如切换图标集后遗留的旧收藏 / 最近使用）
+  // 过滤掉当前图标库里已不存在的 id（例如切换图标集后遗留的旧收藏 / 最近使用）与已删除的内置图标
   const known = function (id) {
+    if (hiddenSet.has(id)) return false;
     for (let i = 0; i < SEED_ICONS.length; i++) if (SEED_ICONS[i].id === id) return true;
     for (let j = 0; j < state.custom.length; j++) if (state.custom[j].id === id) return true;
     return false;
@@ -322,6 +373,30 @@ function nextInsertPosition(size) {
   return { x: insertCursor.x, y: insertCursor.y };
 }
 
+// 保存「删除内置图标」列表，并同步清理已删除图标在收藏 / 最近使用里的记录
+async function applyHidden(nextHidden) {
+  const seedIds = new Set(SEED_ICONS.map(i => i.id));
+  const out = [];
+  (Array.isArray(nextHidden) ? nextHidden : []).forEach(id => {
+    if (seedIds.has(id) && out.indexOf(id) === -1) out.push(id);
+  });
+  state.hidden = out;
+  await setStore(HIDDEN_KEY, state.hidden);
+  writeDocJson(DOC_HIDDEN_KEY, state.hidden.length ? state.hidden : null);
+  const hid = new Set(state.hidden);
+  const fav2 = state.favorites.filter(x => !hid.has(x));
+  const rec2 = state.recent.filter(x => !hid.has(x));
+  if (fav2.length !== state.favorites.length) {
+    state.favorites = fav2;
+    await setStore(FAV_KEY, state.favorites);
+  }
+  if (rec2.length !== state.recent.length) {
+    state.recent = rec2;
+    await setStore(RECENT_KEY, state.recent);
+  }
+  figma.ui.postMessage({ type: 'hidden', hidden: state.hidden, favorites: state.favorites, recent: state.recent });
+}
+
 figma.ui.onmessage = async function (msg) {
   if (!msg || !msg.type) return;
 
@@ -366,9 +441,38 @@ figma.ui.onmessage = async function (msg) {
   }
 
   if (msg.type === 'save-custom-label') {
-    // 「自定义添加」标签的自定义名称；空字符串表示恢复默认
+    // 「我的图标」标签的自定义名称；空字符串表示恢复默认
     state.customLabel = String(msg.label == null ? '' : msg.label).trim().slice(0, 24);
     await setStore(CUSTOM_LABEL_KEY, state.customLabel);
+    return;
+  }
+
+  if (msg.type === 'save-style-labels') {
+    // 描边 / 面性 的自定义名称；空字符串表示恢复默认
+    const labels = msg.labels || {};
+    state.styleLabels = {
+      line: String(labels.line == null ? '' : labels.line).trim().slice(0, 20),
+      bold: String(labels.bold == null ? '' : labels.bold).trim().slice(0, 20)
+    };
+    await setStore(STYLE_LABELS_KEY, state.styleLabels);
+    writeDocJson(DOC_STYLE_LABELS_KEY, state.styleLabels.line || state.styleLabels.bold ? state.styleLabels : null);
+    return;
+  }
+
+  if (msg.type === 'hide-icon') {
+    const id = String(msg.id || '');
+    if (id && state.hidden.indexOf(id) === -1) await applyHidden(state.hidden.concat([id]));
+    return;
+  }
+
+  if (msg.type === 'restore-hidden') {
+    const id = String(msg.id || '');
+    if (state.hidden.indexOf(id) !== -1) await applyHidden(state.hidden.filter(x => x !== id));
+    return;
+  }
+
+  if (msg.type === 'restore-all-hidden') {
+    if (state.hidden.length) await applyHidden([]);
     return;
   }
 
@@ -403,7 +507,7 @@ figma.ui.onmessage = async function (msg) {
   if (msg.type === 'save-settings') {
     state.settings = Object.assign({}, state.settings, msg.settings || {});
     await setStore(SETTINGS_KEY, state.settings);
-    figma.ui.postMessage({ type: 'state', icons: SEED_ICONS, custom: state.custom, customLabel: state.customLabel, groups: state.groups, favorites: state.favorites, recent: state.recent, settings: state.settings });
+    figma.ui.postMessage({ type: 'state', icons: SEED_ICONS, custom: state.custom, customLabel: state.customLabel, styleLabels: state.styleLabels, hidden: state.hidden, groups: state.groups, favorites: state.favorites, recent: state.recent, settings: state.settings });
     return;
   }
 
