@@ -74,7 +74,12 @@
   .filter-sep { flex-basis: 100%; height: 0; }
   .group-label { color: var(--fg-2); font-size: 11px; margin-right: 4px; white-space: nowrap; flex: none; }
   .chip.add-group { border-style: dashed; color: var(--brand); margin-left: auto; }
-  .filters .chip-edit.right { margin-left: auto; }
+  .add-group-wrap { position: relative; margin-left: auto; display: flex; align-items: center; }
+  .add-group-wrap .chip.add-group { margin-left: 0; visibility: hidden; }
+  .add-group-wrap .chip-edit {
+    position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+    width: 118px; z-index: 2; box-shadow: 0 0 0 3px var(--bg);
+  }
   .cat-wrap { position: relative; flex: 0 1 140px; min-width: 92px; max-width: 46%; display: flex; }
   .cat-wrap::after {
     content: '▾'; position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
@@ -680,7 +685,10 @@
     });
     // 「新建分组」靠右放在第一排末尾
     if (editingGroup) {
-      html += '<input class="chip-edit right" id="groupNameInput" type="text" maxlength="20" placeholder="新分组名称" title="回车保存 · Esc 取消" />';
+      // 用同尺寸的隐藏按钮占位，输入框浮在其上，不参与换行，避免整行跳动
+      html += '<span class="add-group-wrap">' +
+        '<input class="chip-edit" id="groupNameInput" type="text" maxlength="20" placeholder="新分组名称" title="回车保存 · Esc 取消" />' +
+        '<button class="chip add-group" tabindex="-1" aria-hidden="true">＋ 新建分组</button></span>';
     } else {
       html += '<button class="chip add-group" id="newGroupBtn" title="新建一个分组">＋ 新建分组</button>';
     }
@@ -793,7 +801,8 @@
         setTimeout(function () { if (commit) render(); else renderFilters(); }, 0);
       };
       editInput.onkeydown = function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finishEdit(true); }
+        // 中文输入法候选词确认时的 Enter 不提交
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); finishEdit(true); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishEdit(false); }
       };
       editInput.onblur = function () { finishEdit(true); };
@@ -810,17 +819,21 @@
         editingGroup = false;
         if (commit) {
           var next = String(groupInput.value || '').trim().slice(0, 20);
-          if (next && state.groups.indexOf(next) === -1) {
-            state.groups.push(next);
-            parentPost({ type: 'save-groups', groups: state.groups });
-            toast('已新建分组「' + next + '」');
-            return;
+          if (next) {
+            if (state.groups.indexOf(next) !== -1) {
+              toast('分组「' + next + '」已存在');
+            } else {
+              state.groups.push(next);
+              parentPost({ type: 'save-groups', groups: state.groups });
+              toast('已新建分组「' + next + '」，可在搜索框右侧「全部分类」中筛选');
+            }
           }
         }
         renderFilters();
       };
       groupInput.onkeydown = function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finishGroup(true); }
+        // 中文输入法候选词确认时的 Enter 不提交，避免把拼音或空值当成组名
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); finishGroup(true); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishGroup(false); }
       };
       groupInput.onblur = function () { finishGroup(true); };
