@@ -73,9 +73,9 @@
   .chip-edit::placeholder { color: var(--fg-2); }
   .filter-sep { flex-basis: 100%; height: 0; }
   .group-label { color: var(--fg-2); font-size: 11px; margin-right: 4px; white-space: nowrap; flex: none; }
-  .chip.add-group { border-style: dashed; color: var(--brand); margin-left: auto; }
-  .add-group-wrap { position: relative; margin-left: auto; display: flex; align-items: center; }
-  .add-group-wrap .chip.add-group { margin-left: 0; visibility: hidden; }
+  .chip.add-group { border-style: dashed; color: var(--brand); }
+  .add-group-wrap { position: relative; display: flex; align-items: center; }
+  .add-group-wrap .chip.add-group { visibility: hidden; }
   .add-group-wrap .chip-edit {
     position: absolute; right: 0; top: 50%; transform: translateY(-50%);
     width: 118px; z-index: 2; box-shadow: 0 0 0 3px var(--bg);
@@ -678,12 +678,21 @@
         return;
       }
       var active = (s.key === 'all')
-        ? (state.tab === 'all' && state.style === 'all')
+        ? (state.tab === 'all' && state.style === 'all' && !state.category)
         : (state.tab === 'all' && state.style === s.key);
       html += '<button class="chip' + (active ? ' active' : '') + '" data-scope="' + s.key + '"' +
         (s.key === 'all' ? '' : ' title="双击修改名称"') + '>' + esc(s.label) + '</button>';
     });
-    // 「新建分组」靠右放在第一排末尾
+    // 自定义分组标签：紧跟在「我的图标」后面，点击筛选，再点一次取消
+    var cats = builtinCategories();
+    var grps = customGroups();
+    grps.forEach(function (g) {
+      var gKey = 'g:' + g.name;
+      var gActive = state.tab === 'all' && state.category === gKey;
+      html += '<button class="chip group-chip' + (gActive ? ' active' : '') + '" data-group="' + esc(g.name) +
+        '" title="分组 · 点击筛选，再点一次取消">' + esc(g.name) + ' ' + g.count + '</button>';
+    });
+    // 「新建分组」紧跟分组标签之后；编辑态用隐藏按钮占位，输入框覆盖其上
     if (editingGroup) {
       // 用同尺寸的隐藏按钮占位，输入框浮在其上，不参与换行，避免整行跳动
       html += '<span class="add-group-wrap">' +
@@ -699,28 +708,26 @@
     });
     $('filters').innerHTML = html;
 
-    // 分类筛选：融合进搜索框右端（内置分类 + 我的分组）
-    var cats = builtinCategories();
-    var grps = customGroups();
+    // 分类筛选：融合进搜索框右端（我的分组大类在上，内置分类子类在下）
     var curCat = state.category || '';
     var stillExists = !curCat ||
       cats.some(function (c) { return curCat === 'c:' + c.name; }) ||
       grps.some(function (g) { return curCat === 'g:' + g.name; });
     if (!stillExists) { state.category = ''; curCat = ''; }
     var opts = '<option value="">全部分类</option>';
+    if (grps.length) {
+      opts += '<optgroup label="我的分组">';
+      grps.forEach(function (g) {
+        var v = 'g:' + g.name;
+        opts += '<option value="' + esc(v) + '"' + (curCat === v ? ' selected' : '') + '>' + esc(g.name) + ' (' + g.count + ')</option>';
+      });
+      opts += '</optgroup>';
+    }
     if (cats.length) {
       opts += '<optgroup label="内置分类">';
       cats.forEach(function (c) {
         var v = 'c:' + c.name;
         opts += '<option value="' + esc(v) + '"' + (curCat === v ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.count + ')</option>';
-      });
-      opts += '</optgroup>';
-    }
-    if (grps.length) {
-      opts += '<optgroup label="我的分组">';
-      grps.forEach(function (g) {
-        var v = 'g:' + g.name;
-        opts += '<option value="' + esc(v) + '"' + (curCat === v ? ' selected' : '') + '>' + esc(g.name) + (g.count ? ' (' + g.count + ')' : '') + '</option>';
       });
       opts += '</optgroup>';
     }
@@ -731,7 +738,7 @@
       b.onclick = function () {
         var key = b.getAttribute('data-scope');
         if (key === 'all') {
-          state.tab = 'all'; state.style = 'all'; lastLabelClick = { key: '', time: 0 };
+          state.tab = 'all'; state.style = 'all'; state.category = ''; lastLabelClick = { key: '', time: 0 };
           render();
           return;
         }
@@ -746,11 +753,27 @@
         lastLabelClick = { key: key, time: now };
         // 范围与当前选中的分类/分组互斥时自动切回，避免组合出空列表
         if (key === 'custom') {
-          if (state.category && state.category.charAt(0) === 'c') state.category = '';
+          state.category = '';
         } else if (state.category && state.category.charAt(0) === 'g') {
           state.category = '';
         }
         state.tab = 'all'; state.style = key; render();
+      };
+    });
+    Array.prototype.forEach.call($('filters').querySelectorAll('[data-group]'), function (b) {
+      b.onclick = function () {
+        var gKey = 'g:' + b.getAttribute('data-group');
+        if (state.tab === 'all' && state.category === gKey) {
+          // 再点一次取消分组筛选
+          state.category = '';
+          state.style = 'all';
+        } else {
+          state.category = gKey;
+          state.style = 'all';
+          state.tab = 'all';
+        }
+        lastLabelClick = { key: '', time: 0 };
+        render();
       };
     });
     Array.prototype.forEach.call($('filters').querySelectorAll('[data-tab]'), function (b) {
@@ -765,7 +788,7 @@
       var v = catSel.value;
       state.category = v;
       var kind = v ? v.charAt(0) : '';
-      if (kind === 'g') { state.style = 'custom'; state.tab = 'all'; }
+      if (kind === 'g') { state.style = 'all'; state.tab = 'all'; }
       else if (kind === 'c' && state.style === 'custom') { state.style = 'all'; }
       render();
     };
@@ -825,7 +848,7 @@
             } else {
               state.groups.push(next);
               parentPost({ type: 'save-groups', groups: state.groups });
-              toast('已新建分组「' + next + '」，可在搜索框右侧「全部分类」中筛选');
+              toast('已新建分组「' + next + '」');
             }
           }
         }
