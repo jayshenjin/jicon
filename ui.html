@@ -75,11 +75,22 @@
   .group-label { color: var(--fg-2); font-size: 11px; margin-right: 4px; white-space: nowrap; flex: none; }
   .chip.add-group { border-style: dashed; color: var(--brand); }
   .add-group-wrap { position: relative; display: flex; align-items: center; }
-  .add-group-wrap .chip.add-group { visibility: hidden; }
+  .add-group-wrap .chip { visibility: hidden; }
   .add-group-wrap .chip-edit {
     position: absolute; right: 0; top: 50%; transform: translateY(-50%);
     width: 118px; z-index: 2; box-shadow: 0 0 0 3px var(--bg);
   }
+  .rename-wrap .chip-edit { right: auto; left: 0; }
+  .group-wrap { position: relative; display: inline-flex; align-items: center; }
+  .g-del {
+    position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; padding: 0;
+    border: 1px solid var(--border); border-radius: 50%; background: var(--bg);
+    color: var(--fg-2); font-size: 10px; line-height: 1; cursor: pointer;
+    display: grid; place-items: center; opacity: 0; transition: opacity .1s;
+  }
+  .group-wrap:hover .g-del { opacity: 1; }
+  .group-wrap .chip.active + .g-del { opacity: .75; }
+  .g-del:hover { color: var(--danger); border-color: var(--danger); }
   .cat-wrap { position: relative; flex: 0 1 140px; min-width: 92px; max-width: 46%; display: flex; }
   .cat-wrap::after {
     content: '▾'; position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
@@ -616,15 +627,16 @@
       .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'); });
   }
 
-  // 自定义分组（含历史分组与未分组默认「我的图标」）
+  // 自定义分组（含历史分组；默认「我的图标」不作为单独分组展示，避免与范围标签重名）
   function customGroups() {
     var counts = {};
     state.groups.forEach(function (g) {
       g = String(g || '').trim();
-      if (g && !(g in counts)) counts[g] = 0;
+      if (g && g !== '我的图标' && !(g in counts)) counts[g] = 0;
     });
     state.custom.forEach(function (i) {
       var g = iconGroup(i);
+      if (g === '我的图标') return;
       counts[g] = (counts[g] || 0) + 1;
     });
     return Object.keys(counts).map(function (g) { return { name: g, count: counts[g] }; });
@@ -633,7 +645,9 @@
   // 标签名可双击内联改名：custom=我的图标，line/bold=描边/面性；空则恢复默认名
   var editingLabel = null;
   var editingGroup = false;
+  var editingGroupName = null;
   var lastLabelClick = { key: '', time: 0 };
+  var lastGroupClick = { name: '', time: 0 };
   var DEFAULT_LABELS = { line: '描边', bold: '面性', custom: '我的图标' };
   function styleLabelName(key) {
     var v = key === 'custom' ? state.customLabel : (state.styleLabels && state.styleLabels[key]);
@@ -659,6 +673,45 @@
       else if (sc === 'bold') bold++;
     });
     return { line: line, bold: bold };
+  }
+
+  // 重命名自定义分组：同步更新分组列表、图标归属、当前筛选与下拉
+  function renameGroup(oldName, raw) {
+    var next = String(raw || '').trim().slice(0, 20);
+    if (!next || next === oldName) { renderFilters(); return; }
+    if (next === '我的图标') { toast('「我的图标」是默认分组名'); renderFilters(); return; }
+    var dup = state.groups.indexOf(next) !== -1 || next === oldName;
+    if (!dup) state.custom.forEach(function (i) { if (iconGroup(i) === next) dup = true; });
+    if (dup) { toast('分组「' + next + '」已存在'); renderFilters(); return; }
+    var idx = state.groups.indexOf(oldName);
+    if (idx !== -1) state.groups[idx] = next; else state.groups.push(next);
+    var moved = 0;
+    state.custom.forEach(function (i) {
+      if (iconGroup(i) === oldName) { i.group = next; i.category = next; moved++; }
+    });
+    if (state.category === 'g:' + oldName) state.category = 'g:' + next;
+    parentPost({ type: 'save-groups', groups: state.groups });
+    if (moved) parentPost({ type: 'save-custom', icons: state.custom });
+    render();
+    if ($('manageOverlay').classList.contains('show')) openManage();
+    toast('已重命名为「' + next + '」');
+  }
+
+  // 删除自定义分组：分组里的图标不删除，回到默认「我的图标」（清空 group/category）
+  function deleteGroup(name) {
+    var moved = 0;
+    state.custom.forEach(function (i) {
+      if (iconGroup(i) === name) { i.group = ''; i.category = ''; moved++; }
+    });
+    state.groups = state.groups.filter(function (g) { return g !== name; });
+    if (state.category === 'g:' + name) state.category = '';
+    lastGroupClick = { name: '', time: 0 };
+    if (editingGroupName === name) editingGroupName = null;
+    parentPost({ type: 'save-groups', groups: state.groups });
+    if (moved) parentPost({ type: 'save-custom', icons: state.custom });
+    render();
+    if ($('manageOverlay').classList.contains('show')) openManage();
+    toast(moved ? '已删除分组「' + name + '」，' + moved + ' 个图标回到「我的图标」' : '已删除分组「' + name + '」');
   }
 
   function renderFilters() {
@@ -694,8 +747,19 @@
     grps.forEach(function (g) {
       var gKey = 'g:' + g.name;
       var gActive = state.tab === 'all' && state.category === gKey;
-      html += '<button class="chip group-chip' + (gActive ? ' active' : '') + '" data-group="' + esc(g.name) +
-        '" title="分组 · 点击筛选，再点一次取消">' + esc(g.name) + ' ' + g.count + '</button>';
+      if (editingGroupName === g.name) {
+        // 内联改名：隐藏占位 chip 撑住宽度，输入框覆盖其上，避免整行跳动
+        html += '<span class="add-group-wrap rename-wrap">' +
+          '<input class="chip-edit" id="groupRenameInput" data-orig="' + esc(g.name) + '" type="text" maxlength="20" placeholder="分组名称" title="回车保存 · Esc 取消" value="' + esc(g.name) + '" />' +
+          '<button class="chip group-chip" tabindex="-1" aria-hidden="true">' + esc(g.name) + ' ' + g.count + '</button></span>';
+        return;
+      }
+      var canEdit = g.name !== '我的图标';
+      html += '<span class="group-wrap">' +
+        '<button class="chip group-chip' + (gActive ? ' active' : '') + '" data-group="' + esc(g.name) +
+        '" title="分组 · 点击筛选，双击改名' + (canEdit ? '，右上角 × 删除' : '') + '">' + esc(g.name) + ' ' + g.count + '</button>' +
+        (canEdit ? '<button class="g-del" data-del-group="' + esc(g.name) + '" title="删除分组「' + esc(g.name) + '」">×</button>' : '') +
+        '</span>';
     });
     // 「新建分组」紧跟分组标签之后；编辑态用隐藏按钮占位，输入框覆盖其上
     if (editingGroup) {
@@ -766,8 +830,20 @@
       };
     });
     Array.prototype.forEach.call($('filters').querySelectorAll('[data-group]'), function (b) {
+      var gname = b.getAttribute('data-group');
       b.onclick = function () {
-        var gKey = 'g:' + b.getAttribute('data-group');
+        var now = Date.now();
+        if (lastGroupClick.name === gname && now - lastGroupClick.time < 400) {
+          // 双击 → 内联改名（默认分组「我的图标」不可改名）
+          lastGroupClick = { name: '', time: 0 };
+          if (gname !== '我的图标') {
+            editingGroupName = gname;
+            renderFilters();
+          }
+          return;
+        }
+        lastGroupClick = { name: gname, time: now };
+        var gKey = 'g:' + gname;
         if (state.tab === 'all' && state.category === gKey) {
           // 再点一次取消分组筛选
           state.category = '';
@@ -779,6 +855,12 @@
         }
         lastLabelClick = { key: '', time: 0 };
         render();
+      };
+    });
+    Array.prototype.forEach.call($('filters').querySelectorAll('[data-del-group]'), function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        deleteGroup(b.getAttribute('data-del-group'));
       };
     });
     Array.prototype.forEach.call($('filters').querySelectorAll('[data-tab]'), function (b) {
@@ -866,6 +948,27 @@
       };
       groupInput.onblur = function () { finishGroup(true); };
       groupInput.onclick = function (e) { e.stopPropagation(); };
+    }
+
+    var renameInput = $('groupRenameInput');
+    if (renameInput) {
+      renameInput.focus();
+      renameInput.select();
+      var origName = renameInput.getAttribute('data-orig');
+      var rFinished = false;
+      var finishRename = function (commit) {
+        if (rFinished) return;
+        rFinished = true;
+        editingGroupName = null;
+        if (commit) renameGroup(origName, renameInput.value);
+        else renderFilters();
+      };
+      renameInput.onkeydown = function (e) {
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); finishRename(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishRename(false); }
+      };
+      renameInput.onblur = function () { finishRename(true); };
+      renameInput.onclick = function (e) { e.stopPropagation(); };
     }
   }
 
