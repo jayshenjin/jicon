@@ -74,11 +74,11 @@
   .filter-sep { flex-basis: 100%; height: 0; }
   .group-label { color: var(--fg-2); font-size: 11px; margin-right: 4px; white-space: nowrap; flex: none; }
   .chip.add-group { border-style: dashed; color: var(--brand); }
-  .add-group-wrap { position: relative; display: flex; align-items: center; }
+  .add-group-wrap { position: relative; display: flex; align-items: center; min-width: 118px; }
   .add-group-wrap .chip { visibility: hidden; }
   .add-group-wrap .chip-edit {
     position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-    width: 118px; z-index: 2; box-shadow: 0 0 0 3px var(--bg);
+    width: 100%; z-index: 2; box-shadow: 0 0 0 3px var(--bg);
   }
   .rename-wrap .chip-edit { right: auto; left: 0; }
   .group-wrap { position: relative; display: inline-flex; align-items: center; }
@@ -429,6 +429,7 @@
 
   var state = {
     seed: [], custom: [], customLabel: '', styleLabels: { line: '', bold: '' }, hidden: [],
+    hiddenScopes: [],
     favorites: [], recent: [], groups: [],
     settings: { size: 24, color: '#000000', strokeWidth: null, layout: 'row' },
     category: '', tab: 'all', style: 'all', query: ''
@@ -449,7 +450,7 @@
       state.custom.map(function (i) { return i.id + '~' + i.name + '~' + (i.group || i.category || '') + '~' + (i.scope || ''); }).join(',') + '|' +
       state.favorites.join(',') + '|' + state.recent.join(',') + '|' + state.customLabel + '|' +
       state.groups.join(',') + '|' + (state.styleLabels.line || '') + '~' + (state.styleLabels.bold || '') + '|' +
-      (state.hidden || []).join(',');
+      (state.hidden || []).join(',') + '|' + (state.hiddenScopes || []).join(',');
   }
 
   function esc(s) {
@@ -714,16 +715,45 @@
     toast(moved ? '已删除分组「' + name + '」，' + moved + ' 个图标回到「我的图标」' : '已删除分组「' + name + '」');
   }
 
+  // 删除 / 恢复范围标签（描边 / 面性 / 我的图标）：只移除标签，不删图标，可在管理里恢复
+  function scopeDisplayName(key) {
+    return key === 'custom' ? customLabelName() : (key === 'line' || key === 'bold' ? styleLabelName(key) : '全部');
+  }
+  function deleteScope(key) {
+    if (key === 'all' || state.hiddenScopes.indexOf(key) !== -1) return;
+    state.hiddenScopes.push(key);
+    if (state.style === key) state.style = 'all';
+    lastLabelClick = { key: '', time: 0 };
+    parentPost({ type: 'save-hidden-scopes', scopes: state.hiddenScopes });
+    render();
+    if ($('manageOverlay').classList.contains('show')) openManage();
+    toast('已删除「' + scopeDisplayName(key) + '」标签，图标仍在「全部」里，可在管理里恢复');
+  }
+  function restoreScope(key) {
+    state.hiddenScopes = state.hiddenScopes.filter(function (k) { return k !== key; });
+    parentPost({ type: 'save-hidden-scopes', scopes: state.hiddenScopes });
+    render();
+    openManage();
+    toast('已恢复「' + scopeDisplayName(key) + '」标签');
+  }
+  function restoreAllScopes() {
+    state.hiddenScopes = [];
+    parentPost({ type: 'save-hidden-scopes', scopes: state.hiddenScopes });
+    render();
+    openManage();
+    toast('已恢复全部标签');
+  }
+
   function renderFilters() {
     var customCount = state.custom.length;
     var counts = styleCounts();
-    // 第一排：全部 / 描边 / 面性 / 我的图标（后三者可双击改名、可各自增删图标）
+    // 第一排：全部 / 描边 / 面性 / 我的图标（后三者可双击改名、悬停 × 删除标签）
     var scopes = [
       { key: 'all', label: '全部 ' + allIcons().length },
       { key: 'line', label: styleLabelName('line') + ' ' + counts.line },
       { key: 'bold', label: styleLabelName('bold') + ' ' + counts.bold },
       { key: 'custom', label: styleLabelName('custom') + ' ' + customCount }
-    ];
+    ].filter(function (s) { return s.key === 'all' || state.hiddenScopes.indexOf(s.key) === -1; });
     // 第二排：个人视图（互斥）
     var views = [
       { key: 'favorites', label: '★ 收藏 ' + state.favorites.length },
@@ -738,8 +768,13 @@
       var active = (s.key === 'all')
         ? (state.tab === 'all' && state.style === 'all' && !state.category)
         : (state.tab === 'all' && state.style === s.key);
-      html += '<button class="chip' + (active ? ' active' : '') + '" data-scope="' + s.key + '"' +
-        (s.key === 'all' ? '' : ' title="双击修改名称"') + '>' + esc(s.label) + '</button>';
+      if (s.key === 'all') {
+        html += '<button class="chip' + (active ? ' active' : '') + '" data-scope="all" title="全部图标">' + esc(s.label) + '</button>';
+      } else {
+        html += '<span class="group-wrap">' +
+          '<button class="chip' + (active ? ' active' : '') + '" data-scope="' + s.key + '" title="双击改名，右上角 × 删除标签">' + esc(s.label) + '</button>' +
+          '<button class="g-del" data-del-scope="' + s.key + '" title="删除「' + esc(scopeDisplayName(s.key)) + '」标签（可在管理里恢复）">×</button></span>';
+      }
     });
     // 自定义分组标签：紧跟在「我的图标」后面，点击筛选，再点一次取消
     var cats = builtinCategories();
@@ -861,6 +896,12 @@
       b.onclick = function (e) {
         e.stopPropagation();
         deleteGroup(b.getAttribute('data-del-group'));
+      };
+    });
+    Array.prototype.forEach.call($('filters').querySelectorAll('[data-del-scope]'), function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        deleteScope(b.getAttribute('data-del-scope'));
       };
     });
     Array.prototype.forEach.call($('filters').querySelectorAll('[data-tab]'), function (b) {
@@ -1144,7 +1185,11 @@
       scSel.options[0].textContent = customLabelName() + '（默认）';
       scSel.options[1].textContent = styleLabelName('line');
       scSel.options[2].textContent = styleLabelName('bold');
-      scSel.value = 'mine';
+      for (var oi = scSel.options.length - 1; oi >= 0; oi--) {
+        var sk = scSel.options[oi].value === 'mine' ? 'custom' : scSel.options[oi].value;
+        if (state.hiddenScopes.indexOf(sk) !== -1) scSel.remove(oi);
+      }
+      scSel.value = state.hiddenScopes.indexOf('custom') === -1 ? 'mine' : (scSel.options[0] ? scSel.options[0].value : '');
     }
     $('addOverlay').classList.add('show');
     setTimeout(function () { $('svgInput').focus(); }, 30);
@@ -1276,10 +1321,14 @@
       slice.forEach(function (i) {
         if (i.kind === 'custom') {
           var sc = customScope(i);
-          var opts = [['mine', customLabelName()], ['line', styleLabelName('line')], ['bold', styleLabelName('bold')]]
-            .map(function (o) {
-              return '<option value="' + o[0] + '"' + (sc === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
-            }).join('');
+          var scopeOpts = [['mine', 'custom', customLabelName()], ['line', 'line', styleLabelName('line')], ['bold', 'bold', styleLabelName('bold')]]
+            .filter(function (o) { return state.hiddenScopes.indexOf(o[1]) === -1; });
+          if (!scopeOpts.some(function (o) { return o[0] === sc; })) {
+            scopeOpts.unshift([sc, '', '已删除标签']);
+          }
+          var opts = scopeOpts.map(function (o) {
+            return '<option value="' + o[0] + '"' + (sc === o[0] ? ' selected' : '') + (o[1] === '' ? ' disabled' : '') + '>' + esc(o[2]) + '</option>';
+          }).join('');
           html += '<div class="manage-item">' + previewSvg(i, 18) +
             '<span class="m-name">' + esc(i.name) + '</span>' +
             '<select class="m-scope" data-scope-set="' + esc(i.id) + '" title="同时放进哪个分组">' + opts + '</select>' +
@@ -1309,6 +1358,13 @@
           '<button class="restore" data-restore="' + esc(id) + '">恢复</button></div>';
       });
     }
+    if (state.hiddenScopes.length) {
+      html += '<div class="manage-sec"><span>已删除的标签 ' + state.hiddenScopes.length + '</span><button id="restoreAllScopesBtn">全部恢复</button></div>';
+      state.hiddenScopes.forEach(function (k) {
+        html += '<div class="manage-item"><span class="m-name">' + esc(scopeDisplayName(k)) + '</span>' +
+          '<button class="restore" data-restore-scope="' + esc(k) + '">恢复</button></div>';
+      });
+    }
     list.innerHTML = html;
     Array.prototype.forEach.call(list.querySelectorAll('[data-del]'), function (b) {
       b.onclick = function () {
@@ -1336,6 +1392,11 @@
     });
     var ra = $('restoreAllBtn');
     if (ra) ra.onclick = restoreAllBuiltin;
+    Array.prototype.forEach.call(list.querySelectorAll('[data-restore-scope]'), function (b) {
+      b.onclick = function () { restoreScope(b.getAttribute('data-restore-scope')); };
+    });
+    var ras = $('restoreAllScopesBtn');
+    if (ras) ras.onclick = restoreAllScopes;
     var mb = $('manageMoreBtn');
     if (mb) mb.onclick = function () { manageShown += MANAGE_PAGE * 2; openManage(); };
     $('manageOverlay').classList.add('show');
@@ -1719,6 +1780,10 @@
         };
       }
       state.hidden = Array.isArray(msg.hidden) ? msg.hidden.slice() : [];
+      state.hiddenScopes = Array.isArray(msg.hiddenScopes)
+        ? msg.hiddenScopes.filter(function (k) { return k === 'line' || k === 'bold' || k === 'custom'; })
+        : [];
+      if (state.hiddenScopes.indexOf(state.style) !== -1) state.style = 'all';
       rebuildHidden();
       state.favorites = msg.favorites || [];
       state.recent = msg.recent || [];
@@ -1742,6 +1807,9 @@
     } else if (msg.type === 'groups') {
       state.groups = Array.isArray(msg.groups) ? msg.groups.slice() : [];
       renderFilters();
+    } else if (msg.type === 'hidden-scopes') {
+      state.hiddenScopes = Array.isArray(msg.scopes) ? msg.scopes.slice() : [];
+      if (state.hiddenScopes.indexOf(state.style) !== -1) state.style = 'all';
     } else if (msg.type === 'hidden') {
       state.hidden = Array.isArray(msg.hidden) ? msg.hidden.slice() : [];
       rebuildHidden();

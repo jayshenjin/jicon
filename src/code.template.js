@@ -22,6 +22,7 @@ const CUSTOM_KEY = 'myicons.custom.v1';
 const CUSTOM_LABEL_KEY = 'myicons.customLabel.v1';
 const STYLE_LABELS_KEY = 'myicons.styleLabels.v1';
 const HIDDEN_KEY = 'myicons.hidden.v1';
+const HIDDEN_SCOPES_KEY = 'myicons.hiddenScopes.v1';
 const GROUPS_KEY = 'myicons.groups.v1';
 const SETTINGS_KEY = 'myicons.settings.v1';
 const FAV_KEY = 'myicons.favorites.v1';
@@ -36,6 +37,7 @@ const state = {
   customLabel: '',
   styleLabels: { line: '', bold: '' },
   hidden: [],
+  hiddenScopes: [],
   groups: [],
   favorites: [],
   recent: [],
@@ -55,6 +57,7 @@ const DOC_CUSTOM_KEY = 'myicons:custom:v1';
 const DOC_GROUPS_KEY = 'myicons:groups:v1';
 const DOC_STYLE_LABELS_KEY = 'myicons:styleLabels:v1';
 const DOC_HIDDEN_KEY = 'myicons:hidden:v1';
+const DOC_HIDDEN_SCOPES_KEY = 'myicons:hiddenScopes:v1';
 
 async function getStore(key, fallback) {
   try {
@@ -211,6 +214,7 @@ function pushState() {
     customLabel: state.customLabel,
     styleLabels: state.styleLabels,
     hidden: state.hidden,
+    hiddenScopes: state.hiddenScopes,
     groups: state.groups,
     favorites: state.favorites,
     recent: state.recent,
@@ -277,6 +281,19 @@ function pushState() {
   const hiddenSet = new Set();
   (Array.isArray(savedHidden) ? savedHidden : []).forEach(id => { if (seedIds.has(id)) hiddenSet.add(id); });
   state.hidden = Array.from(hiddenSet);
+  // 用户删除（隐藏）的范围标签：line / bold / custom
+  let savedHiddenScopes = await getStore(HIDDEN_SCOPES_KEY, null);
+  if (!Array.isArray(savedHiddenScopes)) {
+    const docScopes = readDocJson(DOC_HIDDEN_SCOPES_KEY);
+    if (Array.isArray(docScopes)) {
+      savedHiddenScopes = docScopes;
+      try { await figma.clientStorage.setAsync(HIDDEN_SCOPES_KEY, docScopes); } catch (e) {}
+    }
+  }
+  const scopeKeys = new Set(['line', 'bold', 'custom']);
+  const hiddenScopeSet = new Set();
+  (Array.isArray(savedHiddenScopes) ? savedHiddenScopes : []).forEach(k => { if (scopeKeys.has(k)) hiddenScopeSet.add(k); });
+  state.hiddenScopes = Array.from(hiddenScopeSet);
   const storedFav = await getStore(FAV_KEY, []);
   const storedRecent = await getStore(RECENT_KEY, []);
   // 过滤掉当前图标库里已不存在的 id（例如切换图标集后遗留的旧收藏 / 最近使用）与已删除的内置图标
@@ -476,6 +493,18 @@ figma.ui.onmessage = async function (msg) {
     return;
   }
 
+  if (msg.type === 'save-hidden-scopes') {
+    const set = new Set();
+    (Array.isArray(msg.scopes) ? msg.scopes : []).forEach(k => {
+      if (k === 'line' || k === 'bold' || k === 'custom') set.add(k);
+    });
+    state.hiddenScopes = Array.from(set);
+    await setStore(HIDDEN_SCOPES_KEY, state.hiddenScopes);
+    writeDocJson(DOC_HIDDEN_SCOPES_KEY, state.hiddenScopes.length ? state.hiddenScopes : null);
+    figma.ui.postMessage({ type: 'hidden-scopes', scopes: state.hiddenScopes });
+    return;
+  }
+
   if (msg.type === 'save-groups') {
     const arr = Array.isArray(msg.groups) ? msg.groups : [];
     const set = new Set();
@@ -507,7 +536,7 @@ figma.ui.onmessage = async function (msg) {
   if (msg.type === 'save-settings') {
     state.settings = Object.assign({}, state.settings, msg.settings || {});
     await setStore(SETTINGS_KEY, state.settings);
-    figma.ui.postMessage({ type: 'state', icons: SEED_ICONS, custom: state.custom, customLabel: state.customLabel, styleLabels: state.styleLabels, hidden: state.hidden, groups: state.groups, favorites: state.favorites, recent: state.recent, settings: state.settings });
+    figma.ui.postMessage({ type: 'state', icons: SEED_ICONS, custom: state.custom, customLabel: state.customLabel, styleLabels: state.styleLabels, hidden: state.hidden, hiddenScopes: state.hiddenScopes, groups: state.groups, favorites: state.favorites, recent: state.recent, settings: state.settings });
     return;
   }
 
